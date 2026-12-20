@@ -11,7 +11,8 @@
 - Faster setup: the map image is prepared in the background after the setup.
 - Each platform sets the number of parallel updates (read-only 0, controls 1).
 - Fixed: room lookup on a map image without room colours no longer fails (found by the new tests).
-- README: testers wanted, type code STYJ02YM, other community projects, polling, token troubleshooting.
+- README: testers wanted, type code STYJ02YM, other community projects, use cases, polling, token
+  troubleshooting.
 - Tests: about 150 tests with a simulated robot (miIO protocol, map, cleaning sessions, remote control,
   calibration); every module above 95 % coverage, checked in CI.
 

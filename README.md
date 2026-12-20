@@ -24,7 +24,8 @@ cleaning, a live map with rooms and trail, dashboard cards, consumables and dust
 
 ## Contents
 
-[Why this integration](#why-this-integration) · [Features](#features) · [Supported devices](#supported-devices) ·
+[Why this integration](#why-this-integration) · [Features](#features) · [Use cases](#use-cases) ·
+[Supported devices](#supported-devices) ·
 [Requirements](#requirements) · [Installation](#installation) · [Configuration](#configuration) ·
 [Entities](#entities) · [Actions](#actions) · [Map](#map) · [Cards](#cards) · [Examples](#examples) ·
 [Data updates](#data-updates) · [Updating](#updating) · [Troubleshooting](#troubleshooting) ·
@@ -65,6 +66,17 @@ cards and the Home Assistant quality scale.
 - Two dashboard cards that load automatically: **Viomi Map** (map, rooms, controls) and
   **Viomi Remote** (joystick).
 - Diagnostics without personal data; IP address changes are picked up via DHCP.
+
+## Use cases
+
+- **Clean while nobody is home:** start when the last person leaves and skip the run when the dust bin is
+  still full (see [Examples](#examples)).
+- **Single rooms on demand:** clean the kitchen after cooking or the hallway on rainy days, with a room
+  button, a voice assistant or `vacuum.clean_area` with your Home Assistant areas.
+- **Reminders that fit the robot:** dust bin full after a run, water tank and mop pad still attached,
+  worn consumables, the robot not charging in the dock, a notification when a cleaning has finished.
+- **Quiet at night:** do not disturb and voice prompts muted while the robot is docked.
+- **Wall tablet:** live map with trail, room selection on the map and a joystick for moving the robot by hand.
 
 ## Supported devices
 
@@ -317,6 +329,9 @@ conditions:
   - condition: state
     entity_id: sensor.viomi_v8_cleanings_today
     state: "0"
+  - condition: state
+    entity_id: binary_sensor.viomi_v8_dust_bin_full
+    state: "off"
   - condition: state
     entity_id: vacuum.viomi_v8
     state: docked
