@@ -891,8 +891,9 @@ class ViomiCoordinator(DataUpdateCoordinator[ViomiState]):
             if existing["kind"] != data["kind"]:
                 raise ServiceValidationError(translation_domain=DOMAIN, translation_key="name_in_use",
                                              translation_placeholders={"name": name})
+            target_id = existing["id"]  # same id: the button stays
             existing.clear()
-            existing.update({"id": existing.get("id") or secrets.token_hex(4), "name": name, **data})
+            existing.update({"id": target_id, "name": name, **data})
         else:
             if len(self.persisted.targets) >= MAX_TARGETS:
                 raise ServiceValidationError(translation_domain=DOMAIN, translation_key="too_many_targets",
