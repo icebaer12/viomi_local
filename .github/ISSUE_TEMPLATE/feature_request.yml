@@ -1,0 +1,16 @@
+name: Feature request
+description: Suggest an idea or report that another model or firmware works.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like to do?
+      description: Describe the use case rather than a solution.
+    validations:
+      required: true
+  - type: input
+    id: model
+    attributes:
+      label: Robot model and firmware (if relevant)
+      placeholder: "viomi.vacuum.v8, 3.5.3_0017"

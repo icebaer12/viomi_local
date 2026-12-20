@@ -123,7 +123,7 @@ async def test_reconfigure_keeps_token(
 async def test_reconfigure_new_token(
     hass: HomeAssistant, entry: MockConfigEntry, mock_validate: AsyncMock
 ) -> None:
-    new_token = "ffeeddccbbaa99887766554433221100"  # gitleaks:allow (dummy)
+    new_token = bytes(range(16, 32)).hex()  # second dummy token
     result = await entry.start_reconfigure_flow(hass)
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {CONF_HOST: HOST, CONF_TOKEN: new_token}

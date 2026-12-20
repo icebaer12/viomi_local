@@ -1,7 +1,7 @@
 """Fixtures for the Viomi Vacuum (Local) tests.
 
-All addresses, tokens and IDs are made up: IP from the documentation range (RFC 5737),
-a dummy token and a locally administered MAC address.
+All addresses, tokens and IDs are made up: IPs from the documentation range (RFC 5737),
+dummy tokens built at runtime and a locally administered MAC address. No recordings of a real robot.
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ from custom_components.viomi_local.const import DOMAIN
 
 HOST = "192.0.2.10"
 HOST_NEW = "192.0.2.11"
-TOKEN = "00112233445566778899aabbccddeeff"  # gitleaks:allow (dummy)
+TOKEN = bytes(range(16)).hex()  # dummy token 000102…0f, built at runtime
 DEVICE_ID = 1234567
 INFO = {"model": "viomi.vacuum.v8", "fw_ver": "3.5.3_0017", "hw_ver": "Linux"}
 # locally administered MAC address, built at runtime
