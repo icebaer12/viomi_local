@@ -25,3 +25,16 @@ jobs:
         run: pytest --cov=custom_components.viomi_local --cov-report=term-missing
       - name: Config flow coverage 100 % (quality scale rule config-flow-test-coverage)
         run: coverage report --include="custom_components/viomi_local/config_flow.py" --show-missing --fail-under=100
+      - name: Coverage above 95 % for every module (quality scale rule test-coverage)
+        run: |
+          coverage json -q -o coverage.json
+          python - <<'EOF'
+          import json
+          import sys
+
+          files = json.load(open("coverage.json"))["files"]
+          low = {f: round(d["summary"]["percent_covered"], 1) for f, d in files.items()
+                 if d["summary"]["percent_covered"] <= 95}
+          print(low or "All modules above 95 %")
+          sys.exit(1 if low else 0)
+          EOF

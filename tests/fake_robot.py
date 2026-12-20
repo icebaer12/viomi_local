@@ -10,7 +10,7 @@ from custom_components.viomi_local.miio import MiioDeviceError, MiioTimeout
 
 from .conftest import DEVICE_ID, INFO, MAC
 
-ROOMS_SCHEDULE = "8_0_64_0_0_0_1_1_11_0_1000000001_3_11_Living room_12_Kitchen_13_Bedroom"
+ROOMS_SCHEDULE = "8_0_64_0_0_0_1_1_11_0_424242_3_11_Living room_12_Kitchen_13_Bedroom"
 
 
 class FakeRobot:

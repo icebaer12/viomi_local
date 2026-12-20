@@ -73,16 +73,16 @@ def test_parse_positions() -> None:
 def test_parse_rooms() -> None:
     assert p.parse_rooms(None) == ({}, None)
     schedules = [
-        "8_0_64_0_0_0_1_1_11_0_1000000001_2_11_Living_room_12_Kitchen",
+        "8_0_64_0_0_0_1_1_11_0_424242_2_11_Living_room_12_Kitchen",
         "8_0_64_0_0_0_1_1_11_0_0_1_13",  # room without a name, no map ID
-        "8_1_64_0_0_0_1_1_11_0_1000000001_1_14_Active",  # active schedule: ignored
-        "8_0_64_0_0_0_1_1_11_0_1000000001_x_15_Bad",  # invalid count
-        "8_0_64_0_0_0_1_1_11_0_1000000001_0",  # no rooms
+        "8_1_64_0_0_0_1_1_11_0_424242_1_14_Active",  # active schedule: ignored
+        "8_0_64_0_0_0_1_1_11_0_424242_x_15_Bad",  # invalid count
+        "8_0_64_0_0_0_1_1_11_0_424242_0",  # no rooms
         "short",
     ]
     rooms, map_id = p.parse_rooms(schedules)
     assert rooms == {11: "Living_room", 12: "Kitchen", 13: "Raum 13"}
-    assert map_id == 1000000001
+    assert map_id == 424242
 
 
 def test_consumable_values() -> None:
