@@ -175,7 +175,7 @@ def parse_rooms(schedules) -> tuple[dict[int, str], int | None]:
             elif ids:
                 ids[-1][1].append(part)
         for rid, name_parts in ids:
-            rooms[rid] = "_".join(name_parts) or f"Raum {rid}"
+            rooms[rid] = "_".join(name_parts) or f"Room {rid}"
     return dict(sorted(rooms.items())), map_id
 
 

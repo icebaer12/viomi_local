@@ -81,7 +81,7 @@ def test_parse_rooms() -> None:
         "short",
     ]
     rooms, map_id = p.parse_rooms(schedules)
-    assert rooms == {11: "Living_room", 12: "Kitchen", 13: "Raum 13"}
+    assert rooms == {11: "Living_room", 12: "Kitchen", 13: "Room 13"}
     assert map_id == 424242
 
 
