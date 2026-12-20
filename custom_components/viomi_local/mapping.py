@@ -480,7 +480,8 @@ def prepare_view(img, hide_grey: bool = True):
         return sub, box, None  # no room colours detected (other app?) -> as before
     m = 12
     tight = (max(0, bb[0] - m), max(0, bb[1] - m), min(sub.size[0], bb[2] + m), min(sub.size[1], bb[3] + m))
-    out = Image.new("RGB", sub.size, background_colour(sub))
+    # background of the whole screenshot: in the crop a compact flat can outweigh the background
+    out = Image.new("RGB", sub.size, background_colour(img))
     out.paste(sub, (0, 0), keep)
     final = (box[0] + tight[0], box[1] + tight[1], box[0] + tight[2], box[1] + tight[3])
     return out.crop(tight), final, keep.crop(tight)

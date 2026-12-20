@@ -11,6 +11,10 @@
 - New: the models `viomi.vacuum.v6`, `v7`, `v10` and `v13` (same miIO commands) can be set up after a note
   that they are not tested yet; test reports mark them as verified. Device name and model follow the robot.
 - Diagnostics: number of saved zones and points (no names or coordinates), whether the model is verified.
+- Fixed: when the flat filled most of the map area of the screenshot, the largest room colour was taken as the
+  background and the hidden grey areas were painted in that colour. The background now comes from the whole
+  screenshot. Upload the map image again to apply it.
+- README: new demo screenshots in the look of the app and of Home Assistant, zone and point mode.
 
 ## 0.5.0 (unreleased) – Silver
 

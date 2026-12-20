@@ -422,3 +422,19 @@ def test_room_mask_helpers(view) -> None:
     mask = mp.room_pixels(out)
     assert mask.getbbox() is not None
     assert mp.background_colour(img) == pytest.approx((242, 243, 245), abs=8)
+
+
+def test_prepare_view_compact_flat_keeps_background() -> None:
+    """A flat that fills most of the map area must not turn the background into a room colour."""
+    from PIL import Image, ImageDraw
+
+    bg = (230, 234, 238)
+    img = Image.new("RGB", (600, 1200), bg)
+    d = ImageDraw.Draw(img)
+    d.rectangle((0, 0, 600, 120), fill=(255, 255, 255))
+    d.rectangle((0, 1080, 600, 1200), fill=(255, 255, 255))
+    d.rectangle((60, 300, 540, 760), fill=(131, 178, 255), outline=(102, 102, 102), width=6)
+    d.rectangle((60, 760, 300, 900), fill=(255, 156, 101), outline=(102, 102, 102), width=6)
+    out, _crop, _mask = mp.prepare_view(img)
+    assert out.getpixel((2, 2)) == pytest.approx(bg, abs=8)
+    assert out.getpixel((out.size[0] - 3, out.size[1] - 3)) == pytest.approx(bg, abs=8)

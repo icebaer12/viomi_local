@@ -304,6 +304,10 @@ calibrated map):
   creates a button for it; saved zones appear dashed on the map and as chips (tap = clean, ✕ = delete).
 - *Point*: tap where the robot should go, then *Go here*, or *Save* it as a button.
 
+| Zone: drag a rectangle | Point: tap where to go |
+|:---:|:---:|
+| ![Viomi Map card in zone mode with a drawn zone and a saved zone](https://raw.githubusercontent.com/icebaer12/viomi_local/main/docs/images/map-card-zone.png) | ![Viomi Map card in point mode with a target and a saved point](https://raw.githubusercontent.com/icebaer12/viomi_local/main/docs/images/map-card-point.png) |
+
 The pencil opens calibration, room assignment and *Map Card (YAML)*. *Map Card (YAML)* creates a complete configuration for the
 [Xiaomi Vacuum Map Card](https://github.com/PiotrMachowski/lovelace-xiaomi-vacuum-map-card).
 It contains your floor plan and room names: do not share it publicly.
