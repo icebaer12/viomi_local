@@ -1077,6 +1077,8 @@ class RegionMap:
 
     def at(self, x: float, y: float) -> Region | None:
         """Region at image point (x, y) or None (wall, background)."""
+        if not self.regions:
+            return None  # no room colours in the image (the lookup table is empty)
         cx, cy = int(x // self._f), int(y // self._f)
         if not (0 <= cx < self._w and 0 <= cy < self._h):
             return None

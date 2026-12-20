@@ -66,3 +66,41 @@ def entry(hass: HomeAssistant) -> MockConfigEntry:
     )
     entry.add_to_hass(hass)
     return entry
+
+
+# -- simulated robot -----------------------------------------------------------------------------
+@pytest.fixture
+def robot(monkeypatch: pytest.MonkeyPatch):
+    """Replace the miIO client by a simulated robot; the coordinator's clock is controlled by the test."""
+    from custom_components.viomi_local import coordinator as coordinator_module
+
+    from .fake_robot import Clock, FakeClient, FakeRobot
+
+    r = FakeRobot()
+    FakeClient.robot = r
+    clock = Clock()
+    r.clock = clock
+    monkeypatch.setattr("custom_components.viomi_local.MiioClient", FakeClient)
+    monkeypatch.setattr(coordinator_module, "MiioClient", FakeClient)
+    monkeypatch.setattr(coordinator_module, "time", clock.namespace_time())
+    monkeypatch.setattr(coordinator_module, "asyncio", clock.namespace_asyncio())
+    return r
+
+
+@pytest.fixture
+async def coordinator(hass: HomeAssistant, entry: MockConfigEntry, robot):
+    """Set up the integration with the simulated robot and return the coordinator."""
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    return entry.runtime_data
+
+
+@pytest.fixture
+def expected_lingering_timers() -> bool:
+    """Map saving and the automatic return use timers that may still be scheduled at the end of a test."""
+    return True
+
+
+@pytest.fixture
+def expected_lingering_tasks() -> bool:
+    return True
