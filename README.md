@@ -34,7 +34,7 @@ cleaning, a live map with rooms and trail, dashboard cards, consumables and dust
 ## Why this integration
 
 > **This repository is Viomi Vacuum (Local)** (domain `viomi_local`) – the integration you install from here.
-> Of the options below, it is the only one that controls this robot locally, without the Xiaomi cloud and without rooting.
+> Unlike the options in the table, it controls this robot locally, without the Xiaomi cloud and without rooting.
 
 | | Integration | Works with this robot? |
 |---|---|---|
@@ -45,10 +45,12 @@ cleaning, a live map with rooms and trail, dashboard cards, consumables and dust
 | ❌ | Valetudo | Requires rooting the robot (community tools exist, at your own risk) |
 
 Other community projects for this robot exist, for example
+[DominikWrobel/viomise](https://github.com/DominikWrobel/viomise),
 [nqkdev/home-assistant-vacuum-styj02ym](https://github.com/nqkdev/home-assistant-vacuum-styj02ym),
 [nergal/homeassistant-vacuum-viomi](https://github.com/nergal/homeassistant-vacuum-viomi) and
-[tsunglung/viomi_vacuum](https://github.com/tsunglung/viomi_vacuum). They take different approaches; check their
-current state before you choose. This integration focuses on a UI setup, a local map with rooms, dashboard
+[tsunglung/viomi_vacuum](https://github.com/tsunglung/viomi_vacuum). Some of them also work locally with the
+token. They take different approaches and are maintained to different degrees; check their current state before
+you choose. This integration focuses on a UI setup, a local map with rooms, dashboard
 cards and the Home Assistant quality scale.
 
 ## Features
