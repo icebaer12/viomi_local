@@ -10,13 +10,11 @@ Local Home Assistant integration for the **Mi Robot Vacuum-Mop P** (STYTJ02YM, m
 It talks to the robot directly on your network over the miIO protocol, without the Xiaomi cloud: room
 cleaning, a live map with rooms and trail, dashboard cards, consumables and dust bin reminders.
 
-<p align="center">
-  <img src="https://raw.githubusercontent.com/icebaer12/viomi_local/main/docs/images/map-card-cleaning.png" alt="Viomi Map card while cleaning" width="32%">
-  <img src="https://raw.githubusercontent.com/icebaer12/viomi_local/main/docs/images/map-card-rooms.png" alt="Viomi Map card with two rooms selected" width="32%">
-  <img src="https://raw.githubusercontent.com/icebaer12/viomi_local/main/docs/images/remote-card.png" alt="Viomi Remote card" width="32%">
-</p>
-<p align="center"><sub>Viomi Map while cleaning · selecting rooms by tapping the map · Viomi Remote (joystick).
-All screenshots use an invented demo flat.</sub></p>
+| Viomi Map while cleaning | Selecting rooms on the map | Viomi Remote (joystick) |
+|:---:|:---:|:---:|
+| ![Viomi Map card while cleaning](https://raw.githubusercontent.com/icebaer12/viomi_local/main/docs/images/map-card-cleaning.png) | ![Viomi Map card with two rooms selected](https://raw.githubusercontent.com/icebaer12/viomi_local/main/docs/images/map-card-rooms.png) | ![Viomi Remote card](https://raw.githubusercontent.com/icebaer12/viomi_local/main/docs/images/remote-card.png) |
+
+*All screenshots use an invented demo flat.*
 
 > **Status:** pre-release. Tested with one robot (firmware 3.5.3_0017). Feedback with other firmware
 > versions is welcome.
@@ -205,10 +203,8 @@ data:
 
 ## Map
 
-<img src="https://raw.githubusercontent.com/icebaer12/viomi_local/main/docs/images/app-screenshot-example.png" alt="Example of an app screenshot to upload" width="180" align="right">
-
 1. In the Xiaomi Home or Mi Home app open the map in the **area editor** (it shows no robot, dock or
-   no-go zones) and take a screenshot (example on the right, with an invented flat).
+   no-go zones) and take a screenshot (example below, with an invented flat).
 2. Upload it under *Configure → Map image*. The map area is cropped automatically; *Hide grey areas*
    (default on) removes what the app draws in grey outside the rooms.
 3. Card **Viomi Map** → pencil → *Calibrate*, 2–4 times: pick the robot up and put it down at a spot
@@ -219,6 +215,8 @@ data:
 
 The robot reports its position only while it is really cleaning (not during remote control or when
 idle). While driving, the integration polls the position every 1.5 s.
+
+![Example of an app screenshot to upload, invented flat](https://raw.githubusercontent.com/icebaer12/viomi_local/main/docs/images/app-screenshot-example.png)
 
 ## Cards
 

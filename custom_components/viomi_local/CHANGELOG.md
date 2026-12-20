@@ -1,5 +1,14 @@
 # Changelog – Viomi Vacuum (Local)
 
+## 0.4.1 (2026-12-20)
+
+Documentation and repository only; no functional changes.
+
+- README for the Marketplace: screenshots (invented demo flat), installation from the Marketplace,
+  setup fields and options with defaults, all entities, examples, troubleshooting.
+- MIT license, contributing guide, issue and pull request templates, security policy.
+- Dependabot keeps the GitHub Actions up to date.
+
 ## 0.4.0 (2026-12-20) – Bronze
 
 Home Assistant quality scale: all Bronze rules.
