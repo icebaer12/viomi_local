@@ -248,7 +248,7 @@ async def test_mute_in_dock(hass: HomeAssistant, coordinator, robot) -> None:
     await call(hass, "switch", "turn_on", eid(hass, "switch", "mute_in_dock"))
     robot.clock.t += 60  # after the delay
     await refresh(hass, coordinator)
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)  # muting runs as a background task
     assert robot.props["v_state"] == 0 and coordinator.persisted.muted_by_us
     assert hass.states.get(eid(hass, "sensor", "voice_status")).state == "muted_in_dock"
     await call(hass, "switch", "turn_on", eid(hass, "switch", "voice"))  # stays muted in the dock
@@ -259,7 +259,7 @@ async def test_mute_in_dock(hass: HomeAssistant, coordinator, robot) -> None:
     await settle(hass, robot, coordinator)
     robot.clock.t += 60
     await refresh(hass, coordinator)
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)  # muting runs as a background task
     assert not coordinator.persisted.muted_by_us  # failed automatic muting is undone
     robot.errors.clear()
     await call(hass, "switch", "turn_off", eid(hass, "switch", "mute_in_dock"))
