@@ -1,0 +1,13 @@
+# Keeps the versions of the GitHub Actions in the workflows up to date (one pull request per week at most).
+# The integration itself has no third-party Python packages.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      github-actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: "CI"

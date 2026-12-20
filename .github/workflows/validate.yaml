@@ -25,8 +25,6 @@ jobs:
       - uses: hacs/action@main
         with:
           category: integration
-          # while the repository is private and not yet published; the catalog accepts no ignored checks
-          ignore: description topics
 
   gitleaks:
     name: gitleaks
