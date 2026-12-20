@@ -26,6 +26,13 @@ jobs:
         run: pytest --cov=custom_components.viomi_local --cov-report=term-missing
       - name: Config flow coverage 100 % (quality scale rule config-flow-test-coverage)
         run: coverage report --include="custom_components/viomi_local/config_flow.py" --show-missing --fail-under=100
+      - name: Card layout in English, German and with 40 % longer texts
+        timeout-minutes: 8
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq fonts-roboto > /dev/null
+          pip install -q playwright
+          python -m playwright install --with-deps chromium > /dev/null
+          python tests/frontend/check_layout.py
       - name: Coverage above 95 % for every module (quality scale rule test-coverage)
         run: |
           coverage json -q -o coverage.json

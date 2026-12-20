@@ -17,6 +17,8 @@
 - Cards: buttons in a row have the same width and height (36 px), labels and chips sit on one line, the
   Rooms / Zone / Point switch has the height of the buttons. The card name keeps up to half of the header; a long
   status wraps to a second line instead of being cut (full text as tooltip).
+- Checks: every pull request and push now tests the card layout in a real browser (English, German, 40 % longer
+  texts; widths 320–460 px) and that all translations have the same keys and placeholders as English.
 - README: new demo screenshots in the look of the app and of Home Assistant, zone and point mode.
 
 ## 0.5.0 (unreleased) – Silver
