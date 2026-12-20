@@ -135,10 +135,12 @@ const BASE_STYLE = `
   ha-card { height: 100%; box-sizing: border-box; padding: 12px; display: flex; flex-direction: column;
             gap: 10px; overflow: hidden; container-type: inline-size; user-select: none; -webkit-user-select: none; }
   .head { display: flex; align-items: center; gap: 8px; min-width: 0; }
-  .title { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1 1 auto; }
+  .title { display: flex; align-items: center; gap: 6px; min-width: min(max-content, 50cqi); flex: 1 1 auto; }
   .name { font-size: 1.05em; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-  .state { color: var(--secondary-text-color); font-size: 0.85em; white-space: nowrap; overflow: hidden;
-           text-overflow: ellipsis; flex: 0 1 auto; min-width: 0; max-width: 55%; text-align: right; }
+  /* the name keeps its full width up to half of the row; a long status wraps to a second line instead of being cut */
+  .state { color: var(--secondary-text-color); font-size: 0.85em; line-height: 1.25; overflow: hidden; flex: 0 1 auto;
+           min-width: 0; text-align: right; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+           overflow-wrap: break-word; }
   .ibtn { flex: 0 0 auto; width: 30px; height: 30px; padding: 0; border: none; border-radius: 50%; display: flex;
           align-items: center; justify-content: center; background: transparent; color: var(--secondary-text-color);
           cursor: pointer; -webkit-tap-highlight-color: transparent; }
@@ -312,12 +314,12 @@ class ViomiRemoteCard extends HTMLElement {
   _update() {
     const st = this._hass.states[this._config.entity];
     const root = this.shadowRoot;
-    root.querySelector(".name").textContent = this._config.title || (st && st.attributes.friendly_name) || this._config.entity;
+    root.querySelector(".name").textContent = this._config.title || (st && st.attributes.friendly_name) || this._config.entity; root.querySelector(".name").title = root.querySelector(".name").textContent;
     this._remote = !!(st && st.attributes.status === "remote_control");
     const ex = root.querySelector(".exit");
     ex.classList.toggle("on", this._remote);
     ex.disabled = !this._remote;
-    root.querySelector(".state").textContent = stateText(this._hass, st);
+    root.querySelector(".state").textContent = stateText(this._hass, st); root.querySelector(".state").title = root.querySelector(".state").textContent;
   }
 
   _send(direction) {
@@ -552,14 +554,14 @@ class ViomiMapCard extends HTMLElement {
     const root = this.shadowRoot;
     const hass = this._hass;
     const vac = hass.states[this._config.entity];
-    root.querySelector(".name").textContent = this._config.title || (vac && vac.attributes.friendly_name) || this._config.entity;
+    root.querySelector(".name").textContent = this._config.title || (vac && vac.attributes.friendly_name) || this._config.entity; root.querySelector(".name").title = root.querySelector(".name").textContent;
     // status, with the current room while cleaning
     let text = stateText(hass, vac);
     const roomId = sibling(hass, this._config.entity, (e, r) => e.startsWith("sensor.") &&
       (r.translation_key === "current_room" || (hass.states[e] && "room_id" in hass.states[e].attributes)));
     const room = roomId && hass.states[roomId];
     if (room && room.state && !["unknown", "unavailable", ""].includes(room.state)) text += ` · ${room.state}`;
-    root.querySelector(".state").textContent = text;
+    root.querySelector(".state").textContent = text; root.querySelector(".state").title = root.querySelector(".state").textContent;
     // battery
     const batId = sibling(hass, this._config.entity, (e) => e.startsWith("sensor.") && hass.states[e] &&
       hass.states[e].attributes.device_class === "battery");

@@ -15,7 +15,8 @@
   background and the hidden grey areas were painted in that colour. The background now comes from the whole
   screenshot. Upload the map image again to apply it.
 - Cards: buttons in a row have the same width and height (36 px), labels and chips sit on one line, the
-  Rooms / Zone / Point switch has the height of the buttons.
+  Rooms / Zone / Point switch has the height of the buttons. The card name keeps up to half of the header; a long
+  status wraps to a second line instead of being cut (full text as tooltip).
 - README: new demo screenshots in the look of the app and of Home Assistant, zone and point mode.
 
 ## 0.5.0 (unreleased) – Silver
