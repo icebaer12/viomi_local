@@ -528,37 +528,37 @@ async def test_measure_position_failures(hass: HomeAssistant, coordinator, robot
 async def test_remote_control(hass: HomeAssistant, entry: MockConfigEntry, robot) -> None:
     hass.config_entries.async_update_entry(entry, options={"remote_auto_return": True, "remote_return_delay": 30})
     assert await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     c = entry.runtime_data
     await call(hass, DOMAIN, "remote_control", VACUUM, direction="forward")
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     assert ("set_direction", [1]) in robot.calls
     await refresh(hass, c)  # polling pauses during remote control
     robot.clock.t += 10  # no more heartbeats: the loop stops
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     await call(hass, DOMAIN, "remote_control", VACUUM, direction="stop")
     await call(hass, DOMAIN, "remote_control", VACUUM, direction="exit")
     assert ("set_mode", [0]) in robot.calls and c.auto_return_at is not None
     robot.props.update(run_state=1, mode=0)
     async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=31))
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     assert robot.methods()[-1] in ("set_charge", "get_prop") and ("set_charge", [1]) in robot.calls
     # automatic return, robot already cleaning again: nothing sent
     await call(hass, DOMAIN, "remote_control", VACUUM, direction="exit")
     robot.props.update(run_state=3, mode=0)
     async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=62))
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     # automatic return cannot read the state / cannot send
     await call(hass, DOMAIN, "remote_control", VACUUM, direction="exit")
     robot.errors["get_prop"] = MiioTimeout("x")
     async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=93))
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     robot.errors.clear()
     await call(hass, DOMAIN, "remote_control", VACUUM, direction="exit")
     robot.props.update(run_state=1)
     robot.errors["set_charge"] = MiioTimeout("x")
     async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=124))
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     robot.errors.clear()
     # starting cancels the automatic return
     await call(hass, DOMAIN, "remote_control", VACUUM, direction="exit")
@@ -568,12 +568,12 @@ async def test_remote_control(hass: HomeAssistant, entry: MockConfigEntry, robot
     robot.errors["set_direction"] = MiioTimeout("x")
     await call(hass, DOMAIN, "remote_control", VACUUM, direction="left")
     robot.clock.t += 10
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     robot.errors.clear()
     c._remote_beat = robot.clock.t + 100
     await call(hass, DOMAIN, "remote_control", VACUUM, direction="stop")
     robot.clock.t += 200
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     await settle(hass, robot, c)
 
 
