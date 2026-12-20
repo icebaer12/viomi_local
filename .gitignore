@@ -16,6 +16,5 @@ htmlcov/
 .DS_Store
 Thumbs.db
 # local only, never commit
-privacy_denylist*.txt
 secrets.yaml
 .env

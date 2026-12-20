@@ -36,7 +36,7 @@ All screenshots use an invented demo flat.</sub></p>
 
 | | Integration | Works with this robot? |
 |---|---|---|
-| ✅ | **Viomi Vacuum (Local) – this repository** | **Yes, locally over miIO with the token; answers in 40–130 ms; no cloud account needed after you have the token** |
+| ✅ | **Viomi Vacuum (Local) – this repository** | **Yes, locally over miIO with the token; answers within a fraction of a second; no cloud account needed after you have the token** |
 | ☁️ | Xiaomi Home (cloud) | Yes, but through the Xiaomi cloud; the connection can drop without notice |
 | ⚠️ | Xiaomi Miot Auto (`xiaomi_miot`) | Locally only via MIoT, which this model does not answer; otherwise cloud |
 | ❌ | Xiaomi Miio (Home Assistant core) | No, its vacuum support covers Roborock models |
