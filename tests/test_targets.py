@@ -43,7 +43,7 @@ async def test_clean_zone_pause_resume_stop(hass: HomeAssistant, coordinator, ro
     await settle(hass, robot, coordinator)
 
 
-async def test_go_to_pause_resume_stop(hass: HomeAssistant, coordinator, robot) -> None:
+async def test_go_to_pause_resume_stop(hass: HomeAssistant, entry: MockConfigEntry, coordinator, robot) -> None:
     await call(hass, DOMAIN, "go_to", VACUUM, x=1.234, y=-0.5)
     assert ("set_uploadmap", [0]) in robot.calls
     assert robot.point == [1.23, -0.5]
@@ -51,7 +51,10 @@ async def test_go_to_pause_resume_stop(hass: HomeAssistant, coordinator, robot) 
     assert hass.states.get(eid(hass, "sensor", "status")).state == "going_to_point"
     await call(hass, "vacuum", "pause", VACUUM)
     assert robot.calls[-1] == ("set_pointclean", [3, 1.23, -0.5])
-    await refresh(hass, coordinator)
+    # the target survives a restart: start resumes the "go to"
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    coordinator = entry.runtime_data
     await call(hass, "vacuum", "start", VACUUM)
     assert ("set_pointclean", [1, 1.23, -0.5]) in robot.calls[-6:]
     await refresh(hass, coordinator)

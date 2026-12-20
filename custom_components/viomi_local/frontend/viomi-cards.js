@@ -362,8 +362,8 @@ const MAP_STYLE = `
   svg.targets polygon, svg.targets rect { fill: color-mix(in srgb, var(--primary-color) 22%, transparent);
                                           stroke: var(--primary-color); stroke-width: 3; vector-effect: non-scaling-stroke; }
   svg.targets .saved { fill: transparent; stroke-dasharray: 6 4; stroke-width: 2; opacity: .8; }
-  svg.targets text { fill: var(--primary-color); font-size: 13px; font-weight: 600; paint-order: stroke;
-                     stroke: var(--card-background-color, #fff); stroke-width: 3px; vector-effect: non-scaling-stroke; }
+  svg.targets text { fill: #fff; font-weight: 700; paint-order: stroke; stroke: var(--primary-color); stroke-width: 4px;
+                     vector-effect: non-scaling-stroke; }
   .mapwrap.draw { touch-action: none; }
   .mapwrap.draw img, .mapwrap.pointtap img { cursor: crosshair; }
   .pin.target { background: #e5a50a; }
@@ -609,7 +609,7 @@ class ViomiMapCard extends HTMLElement {
     this._drawPins(a, w, h);
     // hint while there are regions but none is assigned yet
     const hint = root.querySelector(".roomhint");
-    const showHint = !this._mode && hasBg && regions.length > 0 && !assigned;
+    const showHint = !this._mode && this._tool === "rooms" && hasBg && regions.length > 0 && !assigned;
     hint.textContent = showHint ? t.rooms_hint : "";
     hint.classList.toggle("hidden", !showHint);
     const zonesOk = !!a.zones_available && !!vac && vac.state !== "unavailable";
@@ -820,7 +820,8 @@ class ViomiMapCard extends HTMLElement {
       rects.forEach((z, i) => {
         const x = Math.min(z[0], z[2]), y = Math.min(z[1], z[3]);
         html += `<rect x="${x}" y="${y}" width="${Math.abs(z[2] - z[0])}" height="${Math.abs(z[3] - z[1])}"></rect>`;
-        if (i < this._zones.length) html += `<text x="${x + 4}" y="${y + 15}">${i + 1}</text>`;
+        const fs = Math.max(14, w / 22);
+        if (i < this._zones.length) html += `<text x="${x + fs * 0.3}" y="${y + fs}" font-size="${fs}">${i + 1}</text>`;
       });
     }
     if (this._targetsHtml !== html) { this._targetsHtml = html; svg.innerHTML = html; }

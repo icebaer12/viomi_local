@@ -8,10 +8,13 @@
 
 Local Home Assistant integration for the **Mi Robot Vacuum-Mop P** (STYTJ02YM / STYJ02YM, model `viomi.vacuum.v8`).
 It talks to the robot directly on your network over the miIO protocol, without the Xiaomi cloud: room
-cleaning, a live map with rooms and trail, dashboard cards, consumables and dust bin reminders.
+and zone cleaning, "go to", a live map with rooms and trail, dashboard cards, consumables and dust bin
+reminders. Set it up in the UI, configure the map in the card – no YAML or code needed.
+Other Viomi models with the same commands (`viomi.vacuum.v6`, `v7`, `v10`, `v13`) can be set up too, but
+are not tested yet (see [Supported devices](#supported-devices)).
 
 > **Testers wanted!** So far this integration has been tested on **one** real Home Assistant installation
-> with **one** robot (firmware 3.5.3_0017). If you own this robot, you are very welcome to try it – and
+> with **one** robot (firmware 3.5.3_0017). If you own this or one of the untested models, you are very welcome to try it – and
 > please tell me how it works for you with a short
 > [test report](https://github.com/icebaer12/viomi_local/issues/new/choose) ("works" or "does not work",
 > type code, firmware, what you noticed). Bug reports and ideas are just as welcome.
@@ -50,13 +53,17 @@ Other community projects for this robot exist, for example
 [nergal/homeassistant-vacuum-viomi](https://github.com/nergal/homeassistant-vacuum-viomi) and
 [tsunglung/viomi_vacuum](https://github.com/tsunglung/viomi_vacuum). Some of them also work locally with the
 token. They take different approaches and are maintained to different degrees; check their current state before
-you choose. This integration focuses on a UI setup, a local map with rooms, dashboard
-cards and the Home Assistant quality scale.
+you choose. This integration focuses on a **simple setup that then just works**: IP address and token in
+the UI, everything else – rooms, zones, points, calibration – is configured in the map card, without YAML
+or code. On top: a local map, dashboard cards and the Home Assistant quality scale.
 
 ## Features
 
 - Vacuum entity: start, pause, stop, return to dock, locate, fan speed; room cleaning and
   area cleaning with Home Assistant areas (`vacuum.clean_area`).
+- **Zone cleaning** (up to 3 passes) and **go to a point**: draw a rectangle or tap a point on the map.
+  Saved zones and points become buttons ("Clean zone: Kitchen counter", "Go to: Dining table") for
+  automations, voice assistants and other dashboards – without YAML.
 - Settings as entities: cleaning mode, suction level, water level, repeat cleaning, do not disturb,
   voice prompts and volume, "mute when docked".
 - Sensors: battery, activity, error, cleaned area and time, consumables (wear and operating hours),
@@ -65,7 +72,7 @@ cards and the Home Assistant quality scale.
 - Event entity "cleaning finished" with area and duration, for notifications.
 - Map image entity: your app screenshot with the live trail and the robot, calibrated by you;
   room regions detected from the screenshot colours.
-- Two dashboard cards that load automatically: **Viomi Map** (map, rooms, controls) and
+- Two dashboard cards that load automatically: **Viomi Map** (map, rooms, zones, points, controls) and
   **Viomi Remote** (joystick).
 - Diagnostics without personal data; IP address changes are picked up via DHCP.
 
@@ -84,13 +91,20 @@ cards and the Home Assistant quality scale.
 
 | Device | Model ID | Status |
 |---|---|---|
-| Mi Robot Vacuum-Mop P (STYTJ02YM / STYJ02YM) | `viomi.vacuum.v8` | Supported, tested with firmware 3.5.3_0017 |
-| Mi Robot Vacuum-Mop P, China version (STY02YM) | `viomi.vacuum.v7` | Not supported yet; feedback welcome |
-| Other Viomi models (`viomi.vacuum.*`) | – | Not supported; setup stops with "unsupported model" |
+| Mi Robot Vacuum-Mop P (STYTJ02YM / STYJ02YM) | `viomi.vacuum.v8` | **Verified**, tested with firmware 3.5.3_0017 |
+| Mi Robot Vacuum-Mop P, China version (STY02YM) | `viomi.vacuum.v7` | Not tested yet – testers wanted |
+| Viomi V2 / V2 Pro (V-RVCLM21B) | `viomi.vacuum.v6` | Not tested yet – testers wanted |
+| Viomi (model ID `viomi.vacuum.v10`) | `viomi.vacuum.v10` | Not tested yet – testers wanted |
+| Viomi (model ID `viomi.vacuum.v13`) | `viomi.vacuum.v13` | Not tested yet – testers wanted |
+| Newer Viomi models that only speak MIoT (e.g. S9, SE: `v18`, `v19`, `v23`) | – | Not supported; setup stops with "unsupported model" |
 
-The type code (STYTJ02YM or STYJ02YM) is printed on the label under the robot; both names are used for
-the same model. You find the model ID in the output of the token extractor (see below). If you have the same model
-with another firmware, a short note in an issue (works / does not work) helps.
+The untested models use the same miIO commands as the verified one (the same command set as in
+python-miio), so they are expected to work. The setup shows a short note for them. A
+[test report](https://github.com/icebaer12/viomi_local/issues/new/choose) ("works" / "does not work",
+type code, firmware) marks a model as verified – thank you!
+
+The type code is printed on the label under the robot; STYTJ02YM and STYJ02YM are the same model. You
+find the model ID in the output of the token extractor (see below).
 
 ## Requirements
 
@@ -173,7 +187,7 @@ Entity IDs below assume the device name "Viomi V8" and English; yours may differ
 | Entity | Example ID | Notes |
 |---|---|---|
 | Vacuum | `vacuum.viomi_v8` | Start, pause, stop, return to dock, locate, fan speed, room and area cleaning. Attributes: `status` (detailed), `connection_outages_today` |
-| Activity | `sensor.viomi_v8_activity` | Docked and charging, docked and full, docked, cleaning, self check, returning, paused, idle |
+| Activity | `sensor.viomi_v8_activity` | Docked and charging, docked and full, docked, cleaning, zone cleaning, going to point, self check, returning, paused, idle |
 | Battery | `sensor.viomi_v8_battery` | % |
 | Cleaning area / Cleaning time | `sensor.viomi_v8_cleaning_area` | Of the current or last run |
 | Cleanings today | `sensor.viomi_v8_cleanings_today` | Runs longer than the minimum cleaning duration |
@@ -193,6 +207,7 @@ Entity IDs below assume the device name "Viomi V8" and English; yours may differ
 | Locate | `button.viomi_v8_locate` | The robot says where it is |
 | Dust bin: confirm emptied | `button.viomi_v8_dust_bin_confirm_emptied` | Resets the area since emptied |
 | Clean room: *room* | `button.viomi_v8_clean_room_kitchen` | One per room, **disabled by default** |
+| Clean zone: *name* / Go to: *name* | `button.viomi_v8_clean_zone_kitchen_counter` | One per saved zone or point; created when you save it in the card, removed when you delete it |
 | Cleaning finished | `event.viomi_v8_cleaning_finished` | Event data: `area`, `duration_min`, `wall_minutes`, `started`, `ended` |
 | Map | `image.viomi_v8_map` | Screenshot with trail, robot and dock |
 
@@ -205,7 +220,16 @@ Entity IDs below assume the device name "Viomi V8" and English; yours may differ
 | `viomi_local.measure_position` | Determine the robot's position for map calibration (starts briefly, turns on the spot, pauses) |
 | `viomi_local.calibrate_map` | Manage calibration points: `add_point` (with `x`, `y` in image pixels), `undo`, `redo`, `remove_point` (with `index`), `reset`, `set_dock`, `clear_dock` |
 | `viomi_local.map_room` | Assign the room region at `x`, `y` (image pixels) to a room; empty `room` removes the assignment |
+| `viomi_local.clean_zone` | Clean rectangles `zones: [[x1, y1, x2, y2], …]` with `repeats` 1–3 (at most 10 rectangles including repeats) |
+| `viomi_local.go_to` | Drive to `x`, `y` and clean there |
+| `viomi_local.save_target` | Save `zones` (+ `repeats`) or a point `x`, `y` under a `name`; creates a button, the same name overwrites |
+| `viomi_local.delete_target` | Delete a saved zone or point by `name`, together with its button |
 
+You normally do not need the zone and point actions: draw and save zones in the **Viomi Map** card and
+use the buttons. The actions are for advanced use, for example zones computed in an automation.
+Coordinates are metres in the robot's coordinate system (`coordinates: robot`, default; the vacuum's
+`position` attribute shows them while cleaning) or pixels of the map image (`coordinates: map`, needs a
+calibrated map).
 All actions target the vacuum entity. Invalid input (unknown room, no map image, position unknown)
 raises an error with a translated message.
 
@@ -215,6 +239,16 @@ target:
   entity_id: vacuum.viomi_v8
 data:
   rooms: ["Kitchen", 11]
+```
+
+```yaml
+action: viomi_local.clean_zone
+target:
+  entity_id: vacuum.viomi_v8
+data:
+  zones:
+    - [-1.2, 0.5, 0.8, 2.0]
+  repeats: 2
 ```
 
 ```yaml
@@ -262,8 +296,15 @@ title: Vacuum
 haptic: heavy   # off | light | medium | heavy
 ```
 
-In **Viomi Map**, tap rooms to select them and then *Clean n rooms*; the pencil opens calibration,
-room assignment and *Map Card (YAML)*. *Map Card (YAML)* creates a complete configuration for the
+In **Viomi Map**, switch between **Rooms**, **Zone** and **Point** below the map (Zone and Point need a
+calibrated map):
+
+- *Rooms*: tap rooms to select them, then *Clean n rooms*.
+- *Zone*: drag one or more rectangles, choose 1–3 passes, then *Clean zone*. *Save* asks for a name and
+  creates a button for it; saved zones appear dashed on the map and as chips (tap = clean, ✕ = delete).
+- *Point*: tap where the robot should go, then *Go here*, or *Save* it as a button.
+
+The pencil opens calibration, room assignment and *Map Card (YAML)*. *Map Card (YAML)* creates a complete configuration for the
 [Xiaomi Vacuum Map Card](https://github.com/PiotrMachowski/lovelace-xiaomi-vacuum-map-card).
 It contains your floor plan and room names: do not share it publicly.
 
@@ -452,14 +493,15 @@ problem and attach the log and the diagnostics (see [Privacy](#privacy)).
 
 ## Known limitations
 
-- Only `viomi.vacuum.v8` is supported and tested.
+- Only `viomi.vacuum.v8` is verified; `v6`, `v7`, `v10` and `v13` are expected to work but not tested yet.
 - Positions are only available while cleaning.
 - Room detection is tuned to the colours of the Xiaomi Home/Mi Home app. Pastel colours of the newer
   Viomi app and adjacent rooms with the same colour are not separated.
 - Room IDs come from the app schedules (see Requirements). Changing rooms in the app creates new IDs;
   a repair issue then asks you to map the areas again.
 - The robot has no "suction off": remote control always runs the fan at the selected suction level.
-- No zone cleaning and no "go to point" yet.
+- Zones are rectangles in the robot's axes. On a rotated map a drawn rectangle is cleaned as its
+  bounding box, which can be slightly larger.
 
 ## Removal
 

@@ -1,5 +1,17 @@
 # Changelog – Viomi Vacuum (Local)
 
+## 0.6.0 (unreleased) – Zones and points
+
+- New: zone cleaning (rectangles, 1–3 passes) and "go to" a point, in the Viomi Map card (switch Rooms /
+  Zone / Point below the map) and as actions `viomi_local.clean_zone` and `viomi_local.go_to`.
+- New: saved zones and points with a name; each one gets a button ("Clean zone: …", "Go to: …") for
+  automations, voice assistants and dashboards. Actions `viomi_local.save_target` and
+  `viomi_local.delete_target`. Pause, resume and stop work for zones and points, also after a restart.
+- New: activity states "zone cleaning" and "going to point".
+- New: the models `viomi.vacuum.v6`, `v7`, `v10` and `v13` (same miIO commands) can be set up after a note
+  that they are not tested yet; test reports mark them as verified. Device name and model follow the robot.
+- Diagnostics: number of saved zones and points (no names or coordinates), whether the model is verified.
+
 ## 0.5.0 (unreleased) – Silver
 
 - New: when the robot stays reachable but rejects every request for 10 minutes (changed token, e.g. after a

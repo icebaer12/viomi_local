@@ -34,6 +34,7 @@ class Persisted:
     last_cleaning: dict | None = None
     # saved zones and points: {id, name, kind ('zone'|'point'), zones [[x1,y1,x2,y2]], repeats, point [x,y]} in metres
     targets: list[dict] = field(default_factory=list)
+    point_target: list[float] | None = None  # last "go to" point (m), for pause/resume
 
     def to_dict(self) -> dict:
         return asdict(self)

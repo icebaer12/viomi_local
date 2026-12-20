@@ -163,7 +163,6 @@ class ViomiCoordinator(DataUpdateCoordinator[ViomiState]):
         self._voice_busy = False
         self._return_cancel: Callable[[], None] | None = None
         self.auto_return_at = None  # time of the automatic return after remote control
-        self._point_target: tuple[float, float] | None = None  # last "go to" point (m), for pause/resume
         self._target_listeners: list[Callable[[], None]] = []
         self.targets_version = 0
 
@@ -778,7 +777,7 @@ class ViomiCoordinator(DataUpdateCoordinator[ViomiState]):
     async def async_start(self, room_ids: list[int] | None = None) -> None:
         await self._prepare_start(room_ids)
         method, params = (cmd_clean_rooms(self.props, room_ids) if room_ids
-                          else cmd_start(self.props, self._point_target))
+                          else cmd_start(self.props, self._point_target_tuple()))
         await self._send(method, params)
         await self._verify_started()
         self._refresh_soon()
@@ -800,12 +799,16 @@ class ViomiCoordinator(DataUpdateCoordinator[ViomiState]):
         raise HomeAssistantError(translation_domain=DOMAIN, translation_key="start_not_accepted")
 
     async def async_pause(self) -> None:
-        await self.async_command(*cmd_pause(self.props, self._point_target))
+        await self.async_command(*cmd_pause(self.props, self._point_target_tuple()))
 
     async def async_stop(self) -> None:
         await self.async_command(*cmd_stop(self.props))
 
     # -- Zone cleaning and "go to" ------------------------------------------------------
+    def _point_target_tuple(self) -> tuple[float, float] | None:
+        point = self.persisted.point_target
+        return (float(point[0]), float(point[1])) if point else None
+
     def _to_m(self, x: float, y: float, coordinates: str) -> tuple[float, float]:
         if coordinates != COORD_MAP:
             return float(x), float(y)
@@ -851,8 +854,10 @@ class ViomiCoordinator(DataUpdateCoordinator[ViomiState]):
 
     async def async_go_to(self, x: float, y: float, coordinates: str = COORD_MAP) -> None:
         point = self._to_m(x, y, coordinates)
-        self._point_target = (round(point[0], 3), round(point[1], 3))
-        await self._start_target(cmd_go_to(*self._point_target))
+        target = (round(point[0], 3), round(point[1], 3))
+        self.persisted.point_target = list(target)  # stored: pause/resume also work after a restart
+        self._save()
+        await self._start_target(cmd_go_to(*target))
 
     # -- Saved zones and points (buttons) ----------------------------------------------
     @callback
