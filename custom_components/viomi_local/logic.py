@@ -54,15 +54,20 @@ class Session:
     last_time: int = 0
     dust_bin: bool = False  # dust bin or combo bin was inserted -> area counts for emptying
     mopped: bool = False  # mopping with water tank/combo bin
+    peak_area: float = 0.0  # largest cleaned area seen in this run (the live value never drops)
 
     def is_real(self) -> bool:
         """Real cleaning: the area was reset and grows, or grows beyond its start value."""
+        if self.peak_area > 0.01:  # stays real even if the robot reports a smaller area later
+            return True
         if self.saw_reset:
             return self.last_area > 0
         return self.last_area > self.area_at_start + 0.01
 
     def cleaned_area(self) -> float:
-        return round(self.last_area if self.saw_reset else max(self.last_area - self.area_at_start, 0.0), 2)
+        raw = self.last_area if self.saw_reset else max(self.last_area - self.area_at_start, 0.0)
+        self.peak_area = max(self.peak_area, raw)
+        return round(self.peak_area, 2)
 
 
 class Tracker:
@@ -146,25 +151,31 @@ class Tracker:
             except (TypeError, ValueError):
                 pass
             if rs in SESSION_END_RUN_STATES:
+                before = self.p.area_since_empty
                 finished = self._finish(s, now)
-                dirty |= finished is not None
+                dirty |= finished is not None or self.p.area_since_empty != before
                 self.session = None
         self._prev_run_state = rs
         return finished, dirty
 
     def _finish(self, s: Session, now: datetime) -> dict | None:
         minutes = (now - s.started).total_seconds() / 60
-        if not s.is_real() or minutes < self.min_minutes:
+        if not s.is_real():
             return None
         area = s.cleaned_area()
+        # every run with real area growth collected dust, also a short one below the minimum duration
+        # (otherwise "area since emptied" would drop back at its end); with the water tank only
+        # (mopping only) no dust is collected
+        if s.dust_bin:
+            self.p.area_since_empty = round(self.p.area_since_empty + area, 2)
+            if self.p.area_since_empty >= self.bin_threshold:
+                self.p.bin_full = True
+        if minutes < self.min_minutes:
+            return None  # too short to count as a cleaning
         today = now.date().isoformat()
         if self.p.cleanings_date != today:
             self.p.cleanings_date, self.p.cleanings_today = today, 0
         self.p.cleanings_today += 1
-        if s.dust_bin:  # with the water tank only (mopping only) no dust is collected
-            self.p.area_since_empty = round(self.p.area_since_empty + area, 2)
-            if self.p.area_since_empty >= self.bin_threshold:
-                self.p.bin_full = True
         if s.mopped:
             self.p.mop_remove = True
         self.p.last_cleaning = {

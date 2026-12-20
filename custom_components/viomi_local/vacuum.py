@@ -4,70 +4,27 @@ from __future__ import annotations
 
 from typing import Any
 
-import voluptuous as vol
-
 from homeassistant.components.vacuum import Segment, StateVacuumEntity, VacuumActivity, VacuumEntityFeature
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ServiceValidationError
-from homeassistant.helpers import config_validation as cv, entity_platform
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .const import (
-    CAL_ACTIONS,
-    DOMAIN,
-    SERVICE_CALIBRATE_MAP,
-    SERVICE_CLEAN_ROOMS,
-    SERVICE_MAP_ROOM,
-    SERVICE_MEASURE_POSITION,
-    SERVICE_REMOTE_CONTROL,
-)
+from .const import DOMAIN
 from .coordinator import ViomiConfigEntry, ViomiCoordinator
 from .entity import ViomiEntity
-from .parsing import DIRECTIONS, FAN_SPEED, RUN_STATE, error_key, is_error, is_remote, status_key
+from .parsing import FAN_SPEED, RUN_STATE, error_key, is_error, is_remote, status_key
 
 ACTIVITY = {
     0: VacuumActivity.IDLE, 1: VacuumActivity.IDLE, 2: VacuumActivity.PAUSED,
     3: VacuumActivity.CLEANING, 4: VacuumActivity.RETURNING, 5: VacuumActivity.DOCKED,
     6: VacuumActivity.CLEANING, 7: VacuumActivity.CLEANING,
 }
-REMOTE_COMMANDS = [*DIRECTIONS, "stop", "exit"]
 
 
 async def async_setup_entry(
     hass: HomeAssistant, entry: ViomiConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
     async_add_entities([ViomiVacuum(entry.runtime_data)])
-    platform = entity_platform.async_get_current_platform()
-    platform.async_register_entity_service(
-        SERVICE_CLEAN_ROOMS,
-        {vol.Required("rooms"): vol.All(cv.ensure_list, [cv.string])},
-        "async_clean_rooms",
-    )
-    platform.async_register_entity_service(
-        SERVICE_REMOTE_CONTROL,
-        {vol.Required("direction"): vol.In(REMOTE_COMMANDS)},
-        "async_remote_control",
-    )
-    platform.async_register_entity_service(SERVICE_MEASURE_POSITION, None, "async_measure_position")
-    platform.async_register_entity_service(
-        SERVICE_MAP_ROOM,
-        {
-            vol.Required("x"): vol.Coerce(float),
-            vol.Required("y"): vol.Coerce(float),
-            vol.Optional("room"): vol.Any(None, cv.string),
-        },
-        "async_map_room",
-    )
-    platform.async_register_entity_service(
-        SERVICE_CALIBRATE_MAP,
-        {
-            vol.Required("action"): vol.In(CAL_ACTIONS),
-            vol.Optional("x"): vol.Coerce(float),
-            vol.Optional("y"): vol.Coerce(float),
-            vol.Optional("index"): vol.Coerce(int),
-        },
-        "async_calibrate_map",
-    )
 
 
 class ViomiVacuum(ViomiEntity, StateVacuumEntity):

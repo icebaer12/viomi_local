@@ -32,8 +32,6 @@ from .const import (
     CONF_CHARGE_WATCH,
     CONF_MUTE_DELAY,
     DEFAULT_CHARGE_WATCH,
-    CONF_SCAN_ACTIVE,
-    CONF_SCAN_DOCKED,
     CONSUMABLES_EVERY,
     DEFAULT_BIN_THRESHOLD,
     DEFAULT_BIN_THRESHOLD_COMBO,
@@ -42,8 +40,6 @@ from .const import (
     DEFAULT_REMOTE_AUTO_RETURN,
     DEFAULT_REMOTE_RETURN_DELAY,
     DEFAULT_MUTE_DELAY,
-    DEFAULT_SCAN_ACTIVE,
-    DEFAULT_SCAN_DOCKED,
     BACKGROUND_FILE,
     DOMAIN,
     LIFETIME_OPTIONS,
@@ -60,12 +56,13 @@ from .const import (
     REMOTE_HEARTBEAT,
     REMOTE_INTERVAL,
     ROOMS_EVERY,
+    SCAN_ACTIVE,
     SCAN_BIN_WATCH,
+    SCAN_DOCKED,
     START_VERIFY_SECONDS,
 )
 from .logic import ChargeWatch, Persisted, Tracker, Voice
 from .mapping import MapData, load_background, prepare_view, segment_rooms, spin_spot
-from . import restart_issue
 from .miio import MiioClient, MiioDeviceError, MiioError
 from .parsing import (
     ACTIVE_RUN_STATES,
@@ -105,8 +102,8 @@ class ViomiCoordinator(DataUpdateCoordinator[ViomiState]):
 
     def __init__(self, hass: HomeAssistant, entry: ViomiConfigEntry, info: dict) -> None:
         opts = entry.options
-        self.scan_active = int(opts.get(CONF_SCAN_ACTIVE, DEFAULT_SCAN_ACTIVE))
-        self.scan_docked = int(opts.get(CONF_SCAN_DOCKED, DEFAULT_SCAN_DOCKED))
+        self.scan_active = SCAN_ACTIVE
+        self.scan_docked = SCAN_DOCKED
         self.remote_auto_return = bool(opts.get(CONF_REMOTE_AUTO_RETURN, DEFAULT_REMOTE_AUTO_RETURN))
         self.remote_return_delay = int(opts.get(CONF_REMOTE_RETURN_DELAY, DEFAULT_REMOTE_RETURN_DELAY))
         self.lifetimes = {k: float(opts.get(o, DEFAULT_LIFETIMES[k])) for k, o in LIFETIME_OPTIONS.items()}
@@ -223,7 +220,6 @@ class ViomiCoordinator(DataUpdateCoordinator[ViomiState]):
         return s
 
     async def _async_update_data(self) -> ViomiState:
-        await restart_issue.async_check(self.hass)  # new version installed? -> repair issue
         if time.monotonic() < self._remote_until:
             return self._state  # remote control takes precedence over polling
         try:
@@ -436,17 +432,21 @@ class ViomiCoordinator(DataUpdateCoordinator[ViomiState]):
 
     def _load_background_file(self, meta: dict):
         """Executor: load the original and recompute the crop (calibration is stored in original pixels)."""
+        start = time.perf_counter()
         data = (self._map_dir / meta.get("file", BACKGROUND_FILE)).read_bytes()
         img = load_background(data)
         hide = meta.get("hide_grey", True)  # default since 0.3.3, also for images uploaded earlier
         view, box, _keep = prepare_view(img, hide)
         meta.update(crop=list(box), hide_grey=hide)
-        return view, segment_rooms(view)
+        regions = segment_rooms(view)
+        _LOGGER.debug("Map image prepared in %.2f s", time.perf_counter() - start)
+        return view, regions
 
     def _prepare_background(self, data: bytes, hide_grey: bool) -> tuple[object, dict]:
         """Executor: validate, find the map area, store the original as PNG."""
         if len(data) > MAX_UPLOAD_BYTES:
             raise ValueError("too_large")
+        start = time.perf_counter()
         img = load_background(data)
         view, box, _keep = prepare_view(img, hide_grey)
         folder = self._map_dir
@@ -456,7 +456,9 @@ class ViomiCoordinator(DataUpdateCoordinator[ViomiState]):
         (folder / BACKGROUND_FILE).write_bytes(buf.getvalue())
         meta = {"file": BACKGROUND_FILE, "sha": hashlib.sha1(data).hexdigest()[:12],
                 "size": list(img.size), "crop": list(box), "hide_grey": hide_grey}
-        return view, meta, segment_rooms(view)
+        regions = segment_rooms(view)
+        _LOGGER.debug("Map image prepared in %.2f s", time.perf_counter() - start)
+        return view, meta, regions
 
     async def async_set_background(self, data: bytes | None, keep_calibration: bool = True,
                                    hide_grey: bool = True) -> None:

@@ -38,14 +38,14 @@ Xiaomi cloud. Requires Home Assistant 2026.3 or newer.
 1. Copy the folder `custom_components/viomi_local` to `/config/custom_components/viomi_local`.
 2. Restart Home Assistant.
 3. **Settings → Devices & services → Add integration → Viomi Vacuum (Local)**.
-4. Enter the IP address and the token (and optionally a name). The integration checks that the robot
-   answers and that the token is correct before creating the entry.
+4. Enter the IP address and the token. The integration checks that the robot answers and that the
+   token is correct before creating the entry. You can rename the device afterwards.
 
 ## Configuration
 
 **Options** (*Configure* on the integration entry):
 
-- **Settings:** polling intervals, minimum duration of a cleaning, dust bin thresholds (m²) for the dust
+- **Settings:** minimum duration of a cleaning, dust bin thresholds (m²) for the dust
   bin and the combo bin, mute when docked and its delay, automatic return after remote control,
   charge watch in the dock, recommended lifetimes of main brush, side brush, filter and mop pad.
 - **Map image:** upload, replace or remove the app screenshot; hide grey areas.
@@ -127,15 +127,17 @@ It contains your floor plan and room names: do not share it publicly.
 ## Data updates
 
 The integration polls the robot locally: every 5 s while cleaning, returning or under remote control,
-every 30 s in the dock (configurable in 0.3.x). Short Wi-Fi dropouts are tolerated: the last values
-stay for up to 1 minute (5 minutes in the dock) before entities become unavailable.
+every 30 s in the dock, and every 5 s in the dock while there is area to empty (to notice the removal
+of the dust bin). To update more often, call `homeassistant.update_entity` from an automation. Short
+Wi-Fi dropouts are tolerated: the last values stay for up to 1 minute (5 minutes in the dock) before
+entities become unavailable.
 
 ## Updating
 
-After replacing the folder, a repair issue "Restart required" appears once code or translations
-changed. Then clear the browser cache (Ctrl+F5) or, in the companion app, *Settings → Companion app →
-Troubleshooting → Reset frontend cache*; otherwise the old cards keep running. The browser console
-shows `VIOMI-CARDS` with the card version.
+After an update from the Marketplace, Home Assistant shows a repair issue to restart. After a manual
+update (replacing the folder), restart Home Assistant yourself. Then clear the browser cache (Ctrl+F5)
+or, in the companion app, *Settings → Companion app → Troubleshooting → Reset frontend cache*;
+otherwise the old cards keep running. The browser console shows `VIOMI-CARDS` with the card version.
 
 ## Privacy
 

@@ -1,5 +1,29 @@
 # Changelog – Viomi Vacuum (Local)
 
+## 0.4.0 (2026-12-20) – Bronze
+
+Home Assistant quality scale: all Bronze rules.
+
+- Actions are registered when the integration loads (`async_setup`), not per entry, so they exist even
+  while the robot is not set up. Names and fields are unchanged.
+- The dashboard cards are registered once when the integration loads.
+- Fixed polling intervals (5 s while active, 30 s in the dock); the two interval options are removed.
+  Existing entries are migrated (config entry version 1.2). To update more often, use
+  `homeassistant.update_entity`.
+- The setup form no longer asks for a name; rename the device afterwards if needed.
+- The integration no longer creates its own "restart required" repair issue. After an update from the
+  Marketplace, Home Assistant asks for the restart itself.
+- Every option has a description.
+- Fixed: "area since emptied" could drop at the end of a short run (recorder warning "not strictly
+  increasing"). Every run with real area growth now counts for the dust bin, also one shorter than the
+  minimum cleaning duration (which still decides what counts as a cleaning); the live value never drops.
+- Fixed: the map image entity no longer waits for the map in the event loop; its attributes are computed
+  once per map state. Debug log with the duration of the map image preparation.
+- Manifest: documentation, issue tracker, code owner, category (`appliances_cleaning.cleaning`) and
+  connectivity (`network`).
+- Repository: `hacs.json`, tests with `pytest-homeassistant` (config flow 100 %), hassfest, HACS and
+  gitleaks checks on GitHub.
+
 ## 0.3.8 (2026-12-20) – privacy and security review
 
 - **Security:** room names are escaped in the Viomi Map card, so a room name can no longer inject HTML or

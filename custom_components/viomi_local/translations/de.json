@@ -5,7 +5,6 @@
         "title": "Viomi-Saugroboter (lokal)",
         "description": "Mi Robot Vacuum-Mop P (STYTJ02YM, viomi.vacuum.v8) direkt im WLAN verbinden, ohne Cloud.",
         "data": {
-          "name": "Name",
           "host": "IP-Adresse",
           "token": "Token"
         },
@@ -54,8 +53,6 @@
       "settings": {
         "title": "Einstellungen",
         "data": {
-          "scan_interval_active": "Abfrage unterwegs",
-          "scan_interval_docked": "Abfrage im Dock/Leerlauf",
           "min_cleaning_minutes": "Mindestdauer einer Reinigung",
           "bin_threshold_m2": "Staubbehälter leeren ab (Staubbehälter)",
           "life_main_brush": "Empfohlene Laufzeit Hauptbürste",
@@ -69,15 +66,17 @@
           "bin_threshold_combo_m2": "Staubbehälter leeren ab (Kombibehälter)"
         },
         "data_description": {
-          "scan_interval_active": "Zustand während Reinigen, Pause, Rückfahrt und Fernsteuerung. Die Position für die Karte fragt die Integration unabhängig davon alle 1,5 s ab.",
-          "scan_interval_docked": "Bestimmt, wie schnell ein Start aus der App erkannt wird. Solange seit der letzten Leerung gereinigt wurde, fragt die Integration im Dock alle 5 s ab, um die Entnahme des Behälters zu erkennen.",
           "min_cleaning_minutes": "Kürzere Vorgänge (z. B. Neupositionieren im Dock) zählen nicht als Reinigung.",
           "bin_threshold_m2": "Gilt mit eingesetztem Staubbehälter: „Staubbehälter leeren“ geht an, sobald seit der letzten Leerung so viel Fläche gereinigt wurde.",
           "remote_auto_return": "Fährt zum Dock, wenn der Joystick so lange nicht benutzt wurde. Startest du vorher eine Reinigung oder schickst ihn selbst zum Dock, entfällt die Rückkehr.",
           "remote_return_delay": "Zählt ab der letzten Joystick-Bewegung; jede neue Bewegung startet sie neu.",
           "mute_in_dock_delay": "Wartezeit nach dem Andocken, bevor „Stumm im Dock“ die Sprachausgabe abschaltet. So kommt die Ansage beim Andocken (z. B. „Laden beginnt“) noch, alle späteren nicht mehr. 0 = sofort.",
           "bin_threshold_combo_m2": "Gilt mit eingesetztem Kombibehälter, dessen Staubraum wegen des Wassertanks etwa halb so groß ist. Mit reinem Wassertank zählt keine Fläche.",
-          "dock_charge_watch": "Meldet über den Binärsensor „Lädt nicht im Dock“, wenn der Roboter länger als 10 min im Dock steht und der Akku unter 95 % nicht geladen wird oder sinkt (z. B. verschmutzte oder verrutschte Ladekontakte). Aus = Sensor wird entfernt."
+          "dock_charge_watch": "Meldet über den Binärsensor „Lädt nicht im Dock“, wenn der Roboter länger als 10 min im Dock steht und der Akku unter 95 % nicht geladen wird oder sinkt (z. B. verschmutzte oder verrutschte Ladekontakte). Aus = Sensor wird entfernt.",
+          "life_main_brush": "Empfohlene Lebensdauer der Hauptbürste; Grundlage für den Verschleiß in %",
+          "life_side_brush": "Empfohlene Lebensdauer der Seitenbürste; Grundlage für den Verschleiß in %",
+          "life_filter": "Empfohlene Lebensdauer des Filters; Grundlage für den Verschleiß in %",
+          "life_mop": "Empfohlene Lebensdauer des Wischpads; Grundlage für den Verschleiß in %"
         }
       },
       "map": {
@@ -517,20 +516,6 @@
     },
     "no_region_here": {
       "message": "An dieser Stelle liegt keine Raumfläche. Bitte mitten in einen Raum tippen."
-    }
-  },
-  "issues": {
-    "restart_required": {
-      "title": "Neustart erforderlich für Viomi Vacuum (Local) {installed}",
-      "fix_flow": {
-        "step": {
-          "confirm_restart": {
-            "title": "Home Assistant neu starten?",
-            "description": "Version {installed} der Integration wurde eingespielt, es läuft noch {running}. Erst nach einem Neustart von Home Assistant ist die neue Version aktiv.\n\nStarte neu, wenn gerade nichts Wichtiges läuft. Bis dahin arbeitet die Integration mit der alten Version weiter.",
-            "submit": "Neu starten"
-          }
-        }
-      }
     }
   }
 }

@@ -3,14 +3,14 @@
 from __future__ import annotations
 
 DOMAIN = "viomi_local"
-VERSION = "0.3.8"
+VERSION = "0.4.0"
 
 SUPPORTED_MODELS = ("viomi.vacuum.v8",)
 DEFAULT_NAME = "Viomi V8"
 
 # Options
-CONF_SCAN_ACTIVE = "scan_interval_active"
-CONF_SCAN_DOCKED = "scan_interval_docked"
+# removed in 0.4.0 (fixed intervals); dropped from existing entries by the 1.2 migration
+OBSOLETE_OPTIONS = ("scan_interval_active", "scan_interval_docked")
 CONF_MIN_CLEANING_MIN = "min_cleaning_minutes"
 CONF_BIN_THRESHOLD = "bin_threshold_m2"  # dust bin (box_type 1)
 CONF_BIN_THRESHOLD_COMBO = "bin_threshold_combo_m2"  # combo bin (box_type 3), smaller dust compartment
@@ -24,8 +24,8 @@ CONF_MUTE_DELAY = "mute_in_dock_delay"
 CONF_CHARGE_WATCH = "dock_charge_watch"
 DEFAULT_CHARGE_WATCH = True
 
-DEFAULT_SCAN_ACTIVE = 5  # s, cleaning/paused/returning/remote control
-DEFAULT_SCAN_DOCKED = 30  # s, docked/idle
+SCAN_ACTIVE = 5  # s, cleaning/paused/returning/remote control (fixed, quality scale rule appropriate-polling)
+SCAN_DOCKED = 30  # s, docked/idle
 SCAN_BIN_WATCH = 5  # s, docked while area was cleaned since the last emptying
 DEFAULT_MIN_CLEANING_MIN = 5
 DEFAULT_BIN_THRESHOLD = 25.0

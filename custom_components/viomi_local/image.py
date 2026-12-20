@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from datetime import datetime
+import logging
+import time
 from typing import Any
 
 from homeassistant.components.image import ImageEntity
@@ -14,6 +16,8 @@ from homeassistant.util import dt as dt_util
 from .const import MAP_REFRESH
 from .coordinator import ViomiConfigEntry, ViomiCoordinator
 from .entity import ViomiEntity
+
+_LOGGER = logging.getLogger(__name__)
 
 
 async def async_setup_entry(
@@ -39,6 +43,8 @@ class ViomiMapImage(ViomiEntity, ImageEntity):
         self._shown_version: tuple | None = None
         self._last_push = 0.0
         self._pending_cancel = None
+        self._attrs: dict[str, Any] | None = None
+        self._attrs_key: tuple | None = None
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
@@ -94,6 +100,30 @@ class ViomiMapImage(ViomiEntity, ImageEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
+        """Attributes, computed once per map state.
+
+        The event loop never waits for the map lock: while an executor job holds it (e.g. preparing a
+        new map image), the last attributes are kept and updated with the next state write.
+        """
+        c = self.coordinator
+        names = dict(c.data.rooms) if c.data else {}
+        key = (c.map.version, c.docked, c.position_valid, c.measuring, tuple(sorted(names.items())))
+        if key == self._attrs_key and self._attrs is not None:
+            return self._attrs
+        if not c.map.lock.acquire(blocking=self._attrs is None):
+            return self._attrs or {}
+        try:
+            start = time.perf_counter()
+            attrs = self._build_attributes(names)
+            elapsed = time.perf_counter() - start
+        finally:
+            c.map.lock.release()
+        if elapsed > 0.1:
+            _LOGGER.debug("Map attributes took %.2f s", elapsed)
+        self._attrs, self._attrs_key = attrs, key
+        return attrs
+
+    def _build_attributes(self, names: dict[int, str]) -> dict[str, Any]:
         c = self.coordinator
         info = c.map.info(c.docked)
         attrs: dict[str, Any] = {
@@ -115,7 +145,6 @@ class ViomiMapImage(ViomiEntity, ImageEntity):
             attrs["vacuum_position"] = {"x": round(x * 1000), "y": round(y * 1000), "a": round(phi * 57.29578)}
         if c.map.last_meta:
             attrs["last_cleaning"] = c.map.last_meta
-        names = dict(c.data.rooms) if c.data else {}
         regions, rooms = c.map.rooms_info(names)
         if regions:
             attrs["regions"] = regions  # room regions for the Viomi Map card (image pixels)

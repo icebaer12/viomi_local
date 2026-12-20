@@ -5,7 +5,6 @@
         "title": "Viomi vacuum (local)",
         "description": "Connect the Mi Robot Vacuum-Mop P (STYTJ02YM, viomi.vacuum.v8) over the local network, without cloud.",
         "data": {
-          "name": "Name",
           "host": "IP address",
           "token": "Token"
         },
@@ -54,8 +53,6 @@
       "settings": {
         "title": "Settings",
         "data": {
-          "scan_interval_active": "Polling while active",
-          "scan_interval_docked": "Polling when docked/idle",
           "min_cleaning_minutes": "Minimum cleaning duration",
           "bin_threshold_m2": "Dust bin full from (dust bin)",
           "life_main_brush": "Recommended lifetime main brush",
@@ -69,15 +66,17 @@
           "bin_threshold_combo_m2": "Dust bin full from (combo bin)"
         },
         "data_description": {
-          "scan_interval_active": "State while cleaning, paused, returning and under remote control. The position for the map is polled separately every 1.5 s.",
-          "scan_interval_docked": "Determines how fast a start from the app is detected. While there is cleaned area since the last emptying, the integration polls every 5 s when docked to detect bin removal.",
           "min_cleaning_minutes": "Shorter runs (e.g. repositioning on the dock) do not count as cleaning.",
           "bin_threshold_m2": "Applies with the dust bin installed: 'Dust bin full' turns on once this much area was cleaned since the last emptying.",
           "remote_auto_return": "Returns to the dock when the joystick has not been used for this long. Starting a cleaning or sending it home cancels the return.",
           "remote_return_delay": "Counted from the last joystick movement; every new movement restarts it.",
           "mute_in_dock_delay": "Time after docking before 'Voice: mute when docked' turns voice prompts off. The docking announcement (e.g. 'Charging started') still plays, later ones do not. 0 = immediately.",
           "bin_threshold_combo_m2": "Applies with the combo bin installed, whose dust compartment is about half the size because of the water tank. With the water tank alone no area is counted.",
-          "dock_charge_watch": "Reports via the binary sensor 'Not charging in dock' when the robot has been docked for more than 10 min and the battery is below 95 % and not charging or dropping (e.g. dirty or shifted charging contacts). Off = the sensor is removed."
+          "dock_charge_watch": "Reports via the binary sensor 'Not charging in dock' when the robot has been docked for more than 10 min and the battery is below 95 % and not charging or dropping (e.g. dirty or shifted charging contacts). Off = the sensor is removed.",
+          "life_main_brush": "Recommended lifetime of the main brush; basis for the wear in %",
+          "life_side_brush": "Recommended lifetime of the side brush; basis for the wear in %",
+          "life_filter": "Recommended lifetime of the filter; basis for the wear in %",
+          "life_mop": "Recommended lifetime of the mop pad; basis for the wear in %"
         }
       },
       "map": {
@@ -517,20 +516,6 @@
     },
     "no_region_here": {
       "message": "There is no room area at this spot. Please tap inside a room."
-    }
-  },
-  "issues": {
-    "restart_required": {
-      "title": "Restart required for Viomi Vacuum (Local) {installed}",
-      "fix_flow": {
-        "step": {
-          "confirm_restart": {
-            "title": "Restart Home Assistant?",
-            "description": "Version {installed} of the integration has been installed, {running} is still running. The new version becomes active only after restarting Home Assistant.\n\nRestart when nothing important is running. Until then the integration keeps working with the old version.",
-            "submit": "Restart"
-          }
-        }
-      }
     }
   }
 }

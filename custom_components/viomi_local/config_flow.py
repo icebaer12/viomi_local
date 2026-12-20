@@ -8,7 +8,7 @@ from typing import Any
 import voluptuous as vol
 
 from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlow, OptionsFlowWithReload
-from homeassistant.const import CONF_HOST, CONF_NAME, CONF_TOKEN
+from homeassistant.const import CONF_HOST, CONF_TOKEN
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr, selector
 from homeassistant.helpers.service_info.dhcp import DhcpServiceInfo
@@ -22,8 +22,6 @@ from .const import (
     CONF_CHARGE_WATCH,
     CONF_MUTE_DELAY,
     DEFAULT_CHARGE_WATCH,
-    CONF_SCAN_ACTIVE,
-    CONF_SCAN_DOCKED,
     DEFAULT_BIN_THRESHOLD,
     DEFAULT_BIN_THRESHOLD_COMBO,
     DEFAULT_LIFETIMES,
@@ -32,9 +30,8 @@ from .const import (
     DEFAULT_REMOTE_RETURN_DELAY,
     DEFAULT_MUTE_DELAY,
     DEFAULT_NAME,
-    DEFAULT_SCAN_ACTIVE,
-    DEFAULT_SCAN_DOCKED,
     DOMAIN,
+    OBSOLETE_OPTIONS,
     LIFETIME_OPTIONS,
     SUPPORTED_MODELS,
 )
@@ -96,6 +93,7 @@ def _has_mac(hass: HomeAssistant, entry_id: str, mac: str) -> bool:
 
 class ViomiConfigFlow(ConfigFlow, domain=DOMAIN):
     VERSION = 1
+    MINOR_VERSION = 2
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         errors: dict[str, str] = {}
@@ -124,13 +122,12 @@ class ViomiConfigFlow(ConfigFlow, domain=DOMAIN):
                             updates={CONF_HOST: host, CONF_TOKEN: token.hex()}
                         )
                         return self.async_create_entry(
-                            title=user_input.get(CONF_NAME) or DEFAULT_NAME,
+                            title=DEFAULT_NAME,
                             data={CONF_HOST: host, CONF_TOKEN: token.hex()},
                         )
 
         schema = vol.Schema(
             {
-                vol.Required(CONF_NAME, default=DEFAULT_NAME): str,
                 vol.Required(CONF_HOST): str,
                 **_token_field(required=True),
             }
@@ -273,11 +270,10 @@ class ViomiOptionsFlow(OptionsFlowWithReload):
 
     async def async_step_settings(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         if user_input is not None:
-            return self.async_create_entry(data={**self.config_entry.options, **user_input})
+            return self.async_create_entry(
+                data={**{k: v for k, v in self.config_entry.options.items() if k not in OBSOLETE_OPTIONS}, **user_input})
         o = self.config_entry.options
         fields: dict = {
-            vol.Required(CONF_SCAN_ACTIVE, default=o.get(CONF_SCAN_ACTIVE, DEFAULT_SCAN_ACTIVE)): _num(2, 10, 1, "s"),
-            vol.Required(CONF_SCAN_DOCKED, default=o.get(CONF_SCAN_DOCKED, DEFAULT_SCAN_DOCKED)): _num(10, 600, 5, "s"),
             vol.Required(CONF_MIN_CLEANING_MIN, default=o.get(CONF_MIN_CLEANING_MIN, DEFAULT_MIN_CLEANING_MIN)): _num(1, 60, 1, "min"),
             vol.Required(CONF_BIN_THRESHOLD, default=o.get(CONF_BIN_THRESHOLD, DEFAULT_BIN_THRESHOLD)): _num(0.5, 200, 0.5, "m²"),
             vol.Required(CONF_BIN_THRESHOLD_COMBO, default=o.get(CONF_BIN_THRESHOLD_COMBO, DEFAULT_BIN_THRESHOLD_COMBO)): _num(0.5, 200, 0.5, "m²"),

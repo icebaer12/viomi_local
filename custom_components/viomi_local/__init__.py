@@ -10,15 +10,19 @@ from homeassistant.components.frontend import add_extra_js_url
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.const import CONF_HOST, CONF_TOKEN, Platform
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import config_validation as cv
 from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers.storage import Store
+from homeassistant.helpers.typing import ConfigType
 
-from .const import CARD_URL, DOMAIN, VERSION
+from .const import CARD_URL, DOMAIN, OBSOLETE_OPTIONS, VERSION
 from .coordinator import ViomiConfigEntry, ViomiCoordinator
 from .miio import MiioClient, MiioError
-from .restart_issue import async_init as async_init_restart_check
+from .services import async_setup_services
 
 _LOGGER = logging.getLogger(__name__)
+
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 PLATFORMS: list[Platform] = [
     Platform.BINARY_SENSOR, Platform.BUTTON, Platform.EVENT, Platform.IMAGE, Platform.NUMBER,
@@ -26,19 +30,27 @@ PLATFORMS: list[Platform] = [
 ]
 
 
-async def _register_card(hass: HomeAssistant) -> None:
-    """Provide the cards (Viomi Map, Viomi Remote) once and load them in all dashboards."""
-    key = f"{DOMAIN}_card_registered"
-    if hass.data.get(key):
-        return
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Register the actions and the cards once, independent of config entries."""
+    async_setup_services(hass)
     path = Path(__file__).parent / "frontend" / "viomi-cards.js"
     await hass.http.async_register_static_paths([StaticPathConfig(CARD_URL, str(path), False)])
     add_extra_js_url(hass, f"{CARD_URL}?v={VERSION}")
-    hass.data[key] = True
+    return True
+
+
+async def async_migrate_entry(hass: HomeAssistant, entry: ViomiConfigEntry) -> bool:
+    """1.1 -> 1.2: the polling intervals are fixed, drop their options."""
+    if entry.version > 1:
+        return False
+    if entry.minor_version < 2:
+        options = {k: v for k, v in entry.options.items() if k not in OBSOLETE_OPTIONS}
+        hass.config_entries.async_update_entry(entry, options=options, minor_version=2)
+        _LOGGER.debug("Migrated config entry to version 1.2")
+    return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ViomiConfigEntry) -> bool:
-    await async_init_restart_check(hass)
     probe = MiioClient(entry.data[CONF_HOST], bytes.fromhex(entry.data[CONF_TOKEN]))
     try:
         info = await hass.async_add_executor_job(probe.info)
@@ -54,7 +66,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ViomiConfigEntry) -> boo
     await coordinator.async_setup()
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
-    await _register_card(hass)
     _LOGGER.debug("Viomi Vacuum (Local) %s set up (firmware %s)", VERSION, info.get("fw_ver"))
 
     # HA itself reloads after options changes (OptionsFlowWithReload) and IP changes (reconfigure/DHCP)
