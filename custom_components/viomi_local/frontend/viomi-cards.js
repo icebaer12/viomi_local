@@ -17,7 +17,7 @@
  *   Touch and drag: up = forward, down = backward, left/right = turn; release = stop.
  *   The gamepad icon lights up in remote control mode; tapping it ends the mode.
  */
-const CARD_VERSION = "0.5.0";
+const CARD_VERSION = "0.6.0";
 const HAPTICS = ["off", "light", "medium", "heavy"];
 const DEADZONE = 0.25; // share of the radius without a drive command
 const HYSTERESIS = 12; // degrees: a direction stays until 45° + 12° outside its sector
@@ -52,6 +52,15 @@ const TEXT = {
     mapcard_info: "Komplette Konfiguration für die Xiaomi Vacuum Map Card mit den zugeordneten Räumen. Karte hinzufügen → manuell → alles ersetzen. Nach neuen Zuordnungen hier neu kopieren.",
     mapcard_empty: "Noch keine Räume zugeordnet – die Map Card hätte nichts zum Antippen. Erst Räume zuordnen.",
     mapcard_private: "Enthält deinen Grundriss und deine Raumnamen – nicht öffentlich teilen.",
+    tool_rooms: "Räume", tool_zone: "Zone", tool_point: "Punkt",
+    step_zone: "Rechteck auf der Karte aufziehen. Mehrere Zonen sind möglich.",
+    step_point: "Auf die Karte tippen, wohin der Roboter fahren soll.",
+    clean_zones: (n) => `${n === 1 ? "Zone" : `${n} Zonen`} reinigen`, go_here: "Hierhin fahren",
+    save: "Speichern", discard: "Verwerfen", repeats: "Durchgänge:", saved: "Gespeichert:",
+    save_name_zone: "Name für die Zone (z. B. „Küchenzeile“). Dafür entsteht eine Taste.",
+    save_name_point: "Name für den Punkt (z. B. „Esstisch“). Dafür entsteht eine Taste.",
+    confirm_delete: (n) => `„${n}“ löschen? Die zugehörige Taste wird ebenfalls entfernt.`,
+    zone_n: (n) => `Zone ${n}`, delete: "Löschen",
   },
   en: {
     exit: "Exit remote control", dock: "Dock", hint: "Drag to drive", missing: "Entity missing",
@@ -81,6 +90,15 @@ const TEXT = {
     mapcard_info: "Complete configuration for the Xiaomi Vacuum Map Card with the assigned rooms. Add card → manual → replace everything. Copy again after new assignments.",
     mapcard_empty: "No rooms assigned yet – the Map Card would have nothing to tap. Assign rooms first.",
     mapcard_private: "Contains your floor plan and room names – do not share publicly.",
+    tool_rooms: "Rooms", tool_zone: "Zone", tool_point: "Point",
+    step_zone: "Drag a rectangle on the map. Several zones are possible.",
+    step_point: "Tap the map where the robot should go.",
+    clean_zones: (n) => `Clean ${n === 1 ? "zone" : `${n} zones`}`, go_here: "Go here",
+    save: "Save", discard: "Discard", repeats: "Passes:", saved: "Saved:",
+    save_name_zone: "Name for the zone (e.g. 'Kitchen counter'). A button is created for it.",
+    save_name_point: "Name for the point (e.g. 'Dining table'). A button is created for it.",
+    confirm_delete: (n) => `Delete '${n}'? Its button is removed as well.`,
+    zone_n: (n) => `Zone ${n}`, delete: "Delete",
   },
 };
 const lang = (hass) => (((hass && hass.language) || "en").startsWith("de") ? TEXT.de : TEXT.en);
@@ -340,6 +358,19 @@ const MAP_STYLE = `
   svg.rooms.assign polygon.ok { fill: rgba(63, 191, 95, .28); stroke: #2e9e4c; }
   svg.rooms.assign polygon.open { fill: rgba(219, 68, 55, .28); stroke: var(--error-color, #db4437); }
   svg.rooms.assign polygon.cur { stroke-width: 4; stroke-dasharray: none; stroke: var(--primary-color); }
+  svg.targets { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  svg.targets polygon, svg.targets rect { fill: color-mix(in srgb, var(--primary-color) 22%, transparent);
+                                          stroke: var(--primary-color); stroke-width: 3; vector-effect: non-scaling-stroke; }
+  svg.targets .saved { fill: transparent; stroke-dasharray: 6 4; stroke-width: 2; opacity: .8; }
+  svg.targets text { fill: var(--primary-color); font-size: 13px; font-weight: 600; paint-order: stroke;
+                     stroke: var(--card-background-color, #fff); stroke-width: 3px; vector-effect: non-scaling-stroke; }
+  .mapwrap.draw { touch-action: none; }
+  .mapwrap.draw img, .mapwrap.pointtap img { cursor: crosshair; }
+  .pin.target { background: #e5a50a; }
+  .pin.saved { background: transparent; color: #e5a50a; box-shadow: 0 0 0 2px #e5a50a; }
+  .chip button.runsaved { border-radius: 10px; padding: 2px 4px; font-weight: 500; }
+  .seg { display: flex; gap: 4px; }
+  .seg .chip.choice { flex: 1 1 0; justify-content: center; }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; }
   .chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 10px; border-radius: 14px; font-size: 0.85em;
           background: var(--secondary-background-color); color: var(--primary-text-color); }
@@ -374,6 +405,11 @@ class ViomiMapCard extends HTMLElement {
     this._assignIdx = null;
     this._tapMode = null;
     this._menu = false;
+    this._tool = "rooms"; // rooms | zone | point (normal view)
+    this._zones = []; // drawn rectangles [x1, y1, x2, y2] in image pixels
+    this._drag = null;
+    this._point = null;
+    this._repeats = 1;
   }
 
   setConfig(config) {
@@ -405,7 +441,23 @@ class ViomiMapCard extends HTMLElement {
           <button class="act" data-tool="assign"><ha-icon icon="mdi:floor-plan"></ha-icon><span>${t.rooms_assign}</span></button>
           <button class="act" data-tool="yaml"><ha-icon icon="mdi:code-braces"></ha-icon><span>${t.mapcard}</span></button>
         </div>
-        <div class="mapbox"><div class="mapwrap"><img alt="" draggable="false"><svg class="rooms" preserveAspectRatio="none"></svg><div class="pins"></div></div></div>
+        <div class="mapbox"><div class="mapwrap"><img alt="" draggable="false"><svg class="rooms" preserveAspectRatio="none"></svg><svg class="targets" preserveAspectRatio="none"></svg><div class="pins"></div></div></div>
+        <div class="seg toolseg hidden">
+          <button class="chip choice" data-pick="rooms">${t.tool_rooms}</button>
+          <button class="chip choice" data-pick="zone">${t.tool_zone}</button>
+          <button class="chip choice" data-pick="point">${t.tool_point}</button>
+        </div>
+        <div class="panel targetbar hidden">
+          <div class="step targetstep"></div>
+          <div class="chips drawn"></div>
+          <div class="chips repeats"></div>
+          <div class="chips savedlist"></div>
+          <div class="acts">
+            <button class="act primary" data-tgt="run"><ha-icon icon="mdi:play"></ha-icon><span class="runtxt"></span></button>
+            <button class="act" data-tgt="save"><ha-icon icon="mdi:content-save-outline"></ha-icon><span>${t.save}</span></button>
+            <button class="act" data-tgt="discard"><ha-icon icon="mdi:close"></ha-icon><span>${t.discard}</span></button>
+          </div>
+        </div>
         <div class="note nomap hidden"></div>
         <div class="panel calbar hidden">
           <div class="step calstep"></div>
@@ -455,6 +507,12 @@ class ViomiMapCard extends HTMLElement {
     root.querySelectorAll("[data-cal]").forEach((b) => b.addEventListener("click", () => this._calAction(b.dataset.cal)));
     root.querySelectorAll("[data-ctl]").forEach((b) => b.addEventListener("click", () => this._control(b.dataset.ctl)));
     root.querySelector('[data-yaml="copy"]').addEventListener("click", () => this._copyYaml());
+    root.querySelectorAll("[data-pick]").forEach((b) => b.addEventListener("click", () => this._pickTool(b.dataset.pick)));
+    root.querySelectorAll("[data-tgt]").forEach((b) => b.addEventListener("click", () => this._targetAction(b.dataset.tgt)));
+    this._img.addEventListener("pointerdown", (e) => this._dragStart(e));
+    this._img.addEventListener("pointermove", (e) => this._dragMove(e));
+    this._img.addEventListener("pointerup", (e) => this._dragEnd(e));
+    this._img.addEventListener("pointercancel", () => { this._drag = null; this._update(); });
     this._joy = new Joystick(root.querySelector(".joywrap .stick"),
       (d) => this._hass.callService("viomi_local", "remote_control", { entity_id: this._config.entity, direction: d }).catch((e) => toast(this, e)),
       () => "medium");
@@ -554,11 +612,20 @@ class ViomiMapCard extends HTMLElement {
     const showHint = !this._mode && hasBg && regions.length > 0 && !assigned;
     hint.textContent = showHint ? t.rooms_hint : "";
     hint.classList.toggle("hidden", !showHint);
+    const zonesOk = !!a.zones_available && !!vac && vac.state !== "unavailable";
+    if (!zonesOk || this._mode) this._tool = zonesOk ? this._tool : "rooms";
+    root.querySelector(".toolseg").classList.toggle("hidden", !zonesOk || !!this._mode);
+    root.querySelectorAll("[data-pick]").forEach((b) => b.classList.toggle("on", b.dataset.pick === this._tool));
+    root.querySelector(".targetbar").classList.toggle("hidden", !!this._mode || this._tool === "rooms");
+    this._drawTargets(a, w, h);
+    if (!this._mode && this._tool !== "rooms") this._updateTargets(a, t);
     this._updateControls(vac, t);
     if (this._mode === "calib") this._updateCalib(a, t);
     if (this._mode === "assign") this._updateAssign(a, t);
     if (this._mode === "yaml") this._updateYaml(a, t, id);
     root.querySelector(".mapwrap").classList.toggle("tap", this._mode === "assign" || (this._mode === "calib" && !!this._tapMode));
+    root.querySelector(".mapwrap").classList.toggle("draw", !this._mode && this._tool === "zone");
+    root.querySelector(".mapwrap").classList.toggle("pointtap", !this._mode && this._tool === "point");
   }
 
   _updateControls(vac, t) {
@@ -569,7 +636,7 @@ class ViomiMapCard extends HTMLElement {
     const sel = this._sel.length > 0;
     const vis = {
       rooms: sel, clear: sel,
-      start: !sel && show && !["cleaning", "paused", "returning"].includes(s),
+      start: !sel && show && this._tool === "rooms" && !["cleaning", "paused", "returning"].includes(s),
       resume: !sel && show && s === "paused",
       pause: !sel && show && (s === "cleaning" || s === "returning"),
       dock: !sel && show && s !== "docked" && s !== "returning",
@@ -596,6 +663,7 @@ class ViomiMapCard extends HTMLElement {
   }
 
   _drawPins(a, w, h) {
+    if (!this._mode && this._tool === "point") return; // the point tool draws its own pins
     const cal = a.calibration || {};
     const res = cal.residuals_cm || [];
     const checked = (cal.points || []).length >= 3;
@@ -678,6 +746,8 @@ class ViomiMapCard extends HTMLElement {
       return;
     }
     if (this._mode === "yaml") return;
+    if (!this._mode && this._tool === "zone") return; // rectangles are drawn with the pointer events
+    if (!this._mode && this._tool === "point") { haptic("light"); this._point = [x, y]; this._update(); return; }
     const reg = this._regionAt(x, y);
     if (!reg) return;
     haptic("light");
@@ -687,6 +757,153 @@ class ViomiMapCard extends HTMLElement {
     const i = this._sel.indexOf(reg.room_id);
     if (i >= 0) this._sel.splice(i, 1); else this._sel.push(reg.room_id);
     this._update();
+  }
+
+  // -- Zones and points ----------------------------------------------------------------------------
+  _pickTool(tool) {
+    haptic("light");
+    this._tool = tool;
+    this._sel = [];
+    this._zones = [];
+    this._point = null;
+    this._drag = null;
+    this._update();
+  }
+
+  _imgXY(e) {
+    const r = this._img.getBoundingClientRect();
+    if (!r.width || !this._img.naturalWidth) return null;
+    const cl = (v, max) => Math.max(0, Math.min(max, v));
+    return [Math.round(cl((e.clientX - r.left) * this._img.naturalWidth / r.width, this._img.naturalWidth) * 10) / 10,
+      Math.round(cl((e.clientY - r.top) * this._img.naturalHeight / r.height, this._img.naturalHeight) * 10) / 10];
+  }
+
+  _dragStart(e) {
+    if (this._mode || this._tool !== "zone") return;
+    const p = this._imgXY(e);
+    if (!p) return;
+    e.preventDefault();
+    this._img.setPointerCapture(e.pointerId);
+    this._drag = [p[0], p[1], p[0], p[1]];
+  }
+
+  _dragMove(e) {
+    if (!this._drag) return;
+    const p = this._imgXY(e);
+    if (!p) return;
+    this._drag[2] = p[0];
+    this._drag[3] = p[1];
+    this._drawTargets(this._mapAttrs(), this._img.naturalWidth || 1, this._img.naturalHeight || 1);
+  }
+
+  _dragEnd(e) {
+    if (!this._drag) return;
+    const [x1, y1, x2, y2] = this._drag;
+    this._drag = null;
+    const min = Math.max(8, (this._img.naturalWidth || 400) / 60);
+    if (Math.abs(x2 - x1) >= min && Math.abs(y2 - y1) >= min && this._zones.length < 5) {
+      haptic("light");
+      this._zones.push([Math.min(x1, x2), Math.min(y1, y2), Math.max(x1, x2), Math.max(y1, y2)]);
+    }
+    this._update();
+  }
+
+  _drawTargets(a, w, h) {
+    const svg = this.shadowRoot.querySelector("svg.targets");
+    svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+    let html = "";
+    if (!this._mode && this._tool === "zone") {
+      (a.targets || []).filter((x) => x.kind === "zone").forEach((x) => (x.zones || []).forEach((poly) => {
+        html += `<polygon class="saved" points="${poly.map((p) => `${num(p[0])},${num(p[1])}`).join(" ")}"></polygon>`;
+      }));
+      const rects = [...this._zones, ...(this._drag ? [this._drag] : [])];
+      rects.forEach((z, i) => {
+        const x = Math.min(z[0], z[2]), y = Math.min(z[1], z[3]);
+        html += `<rect x="${x}" y="${y}" width="${Math.abs(z[2] - z[0])}" height="${Math.abs(z[3] - z[1])}"></rect>`;
+        if (i < this._zones.length) html += `<text x="${x + 4}" y="${y + 15}">${i + 1}</text>`;
+      });
+    }
+    if (this._targetsHtml !== html) { this._targetsHtml = html; svg.innerHTML = html; }
+    // points as pins (the pins layer is shared with the calibration points)
+    if (!this._mode && this._tool === "point") {
+      const pins = (a.targets || []).filter((x) => x.kind === "point" && x.point).map((x) =>
+        `<div class="pin saved" style="left:${(num(x.point[0]) / w) * 100}%;top:${(num(x.point[1]) / h) * 100}%" title="${esc(x.name)}">●</div>`);
+      if (this._point) pins.push(`<div class="pin target" style="left:${(num(this._point[0]) / w) * 100}%;top:${(num(this._point[1]) / h) * 100}%">➜</div>`);
+      const p = pins.join("");
+      if (this._pinsHtml !== p) { this._pinsHtml = p; this.shadowRoot.querySelector(".pins").innerHTML = p; }
+    }
+  }
+
+  _updateTargets(a, t) {
+    const root = this.shadowRoot;
+    const zone = this._tool === "zone";
+    root.querySelector(".targetstep").textContent = zone ? t.step_zone : t.step_point;
+    const drawn = zone ? this._zones.map((z, i) =>
+      `<span class="chip">${esc(t.zone_n(i + 1))}<button data-unzone="${i}" title="${t.delete}">✕</button></span>`).join("") : "";
+    const reps = zone ? `<span class="note">${t.repeats}</span>` + [1, 2, 3].map((n) =>
+      `<button class="chip choice${this._repeats === n ? " on" : ""}" data-rep="${n}">${n}×</button>`).join("") : "";
+    const saved = (a.targets || []).filter((x) => x.kind === this._tool);
+    const list = saved.length ? `<span class="note">${t.saved}</span>` + saved.map((x) =>
+      `<span class="chip"><button class="runsaved" data-run="${esc(x.id)}">${esc(x.name)}${x.kind === "zone" && x.repeats > 1 ? ` ${x.repeats}×` : ""}</button>` +
+      `<button data-del="${esc(x.id)}" title="${t.delete}">✕</button></span>`).join("") : "";
+    const html = drawn + "|" + reps + "|" + list;
+    if (this._tgtHtml !== html) {
+      this._tgtHtml = html;
+      const set = (sel, inner) => { const el = root.querySelector(sel); el.innerHTML = inner; el.classList.toggle("hidden", !inner); return el; };
+      set(".drawn", drawn).querySelectorAll("[data-unzone]").forEach((b) => b.addEventListener("click", () => {
+        this._zones.splice(Number(b.dataset.unzone), 1); this._update();
+      }));
+      set(".repeats", reps).querySelectorAll("[data-rep]").forEach((b) => b.addEventListener("click", () => {
+        this._repeats = Number(b.dataset.rep); this._update();
+      }));
+      const box = set(".savedlist", list);
+      box.querySelectorAll("[data-run]").forEach((b) => b.addEventListener("click", () => this._runSaved(b.dataset.run)));
+      box.querySelectorAll("[data-del]").forEach((b) => b.addEventListener("click", () => this._deleteSaved(b.dataset.del)));
+    }
+    const ready = zone ? this._zones.length > 0 : !!this._point;
+    root.querySelector(".runtxt").textContent = zone ? t.clean_zones(Math.max(1, this._zones.length)) : t.go_here;
+    ["run", "save", "discard"].forEach((k) => { root.querySelector(`[data-tgt="${k}"]`).disabled = !ready; });
+  }
+
+  _call(service, data) {
+    return this._hass.callService("viomi_local", service, { entity_id: this._config.entity, ...data }).catch((e) => toast(this, e));
+  }
+
+  _targetAction(action) {
+    const t = lang(this._hass);
+    const zone = this._tool === "zone";
+    if (action === "discard") { this._zones = []; this._point = null; this._update(); return; }
+    if (zone && !this._zones.length) return;
+    if (!zone && !this._point) return;
+    haptic("light");
+    const data = zone ? { zones: this._zones.map((z) => [...z]), repeats: this._repeats, coordinates: "map" }
+      : { x: this._point[0], y: this._point[1], coordinates: "map" };
+    if (action === "run") {
+      this._call(zone ? "clean_zone" : "go_to", data);
+      this._zones = [];
+      this._point = null;
+    }
+    if (action === "save") {
+      const name = (window.prompt(zone ? t.save_name_zone : t.save_name_point) || "").trim();
+      if (!name) return;
+      if (!zone) delete data.repeats;
+      this._call("save_target", { name, ...data }).then(() => { this._zones = []; this._point = null; this._update(); });
+    }
+    this._update();
+  }
+
+  _runSaved(id) {
+    const x = (this._mapAttrs().targets || []).find((v) => v.id === id);
+    if (!x) return;
+    haptic("light");
+    if (x.kind === "zone") this._call("clean_zone", { zones: x.zones_m, repeats: x.repeats || 1, coordinates: "robot" });
+    else this._call("go_to", { x: x.point_m[0], y: x.point_m[1], coordinates: "robot" });
+  }
+
+  _deleteSaved(id) {
+    const x = (this._mapAttrs().targets || []).find((v) => v.id === id);
+    if (!x || !window.confirm(lang(this._hass).confirm_delete(x.name))) return;
+    this._call("delete_target", { name: x.name });
   }
 
   // -- Calibrate ----------------------------------------------------------------------------------

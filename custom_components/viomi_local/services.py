@@ -14,16 +14,28 @@ from homeassistant.helpers import config_validation as cv, service
 
 from .const import (
     CAL_ACTIONS,
+    COORD_MAP,
+    COORD_ROBOT,
     DOMAIN,
+    MAX_REPEATS,
+    MAX_ZONES,
     SERVICE_CALIBRATE_MAP,
     SERVICE_CLEAN_ROOMS,
+    SERVICE_CLEAN_ZONE,
+    SERVICE_DELETE_TARGET,
+    SERVICE_GO_TO,
     SERVICE_MAP_ROOM,
     SERVICE_MEASURE_POSITION,
     SERVICE_REMOTE_CONTROL,
+    SERVICE_SAVE_TARGET,
 )
 from .parsing import DIRECTIONS
 
 REMOTE_COMMANDS = [*DIRECTIONS, "stop", "exit"]
+ZONE = vol.All(vol.ExactSequence([vol.Coerce(float)] * 4))
+ZONES = vol.All(cv.ensure_list, vol.Length(min=1, max=MAX_ZONES), [ZONE])
+REPEATS = vol.All(vol.Coerce(int), vol.Range(min=1, max=MAX_REPEATS))
+COORDINATES = vol.In([COORD_ROBOT, COORD_MAP])
 
 
 @callback
@@ -52,6 +64,37 @@ def async_setup_services(hass: HomeAssistant) -> None:
             },
             "async_calibrate_map",
         ),
+        (
+            SERVICE_CLEAN_ZONE,
+            {
+                vol.Required("zones"): ZONES,
+                vol.Optional("repeats", default=1): REPEATS,
+                vol.Optional("coordinates", default=COORD_ROBOT): COORDINATES,
+            },
+            "async_clean_zone",
+        ),
+        (
+            SERVICE_GO_TO,
+            {
+                vol.Required("x"): vol.Coerce(float),
+                vol.Required("y"): vol.Coerce(float),
+                vol.Optional("coordinates", default=COORD_ROBOT): COORDINATES,
+            },
+            "async_go_to",
+        ),
+        (
+            SERVICE_SAVE_TARGET,
+            {
+                vol.Required("name"): vol.All(cv.string, vol.Length(min=1, max=40)),
+                vol.Exclusive("zones", "target"): ZONES,
+                vol.Optional("repeats", default=1): REPEATS,
+                vol.Exclusive("x", "target"): vol.Coerce(float),
+                vol.Optional("y"): vol.Coerce(float),
+                vol.Optional("coordinates", default=COORD_ROBOT): COORDINATES,
+            },
+            "async_save_target",
+        ),
+        (SERVICE_DELETE_TARGET, {vol.Required("name"): cv.string}, "async_delete_target"),
     ]
     for name, schema, func in actions:
         service.async_register_platform_entity_service(

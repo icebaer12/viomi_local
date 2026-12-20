@@ -7,6 +7,7 @@ import hashlib
 import io
 import logging
 import math
+import secrets
 import shutil
 import time
 from collections.abc import Callable
@@ -63,6 +64,11 @@ from .const import (
     TOKEN_FAIL_AFTER,
     TOKEN_FAIL_MIN_ATTEMPTS,
     START_VERIFY_SECONDS,
+    COORD_MAP,
+    COORD_ROBOT,
+    MAX_TARGETS,
+    MAX_ZONES,
+    MIN_ZONE_SIDE,
 )
 from .logic import ChargeWatch, Persisted, Tracker, Voice
 from .mapping import MapData, load_background, prepare_view, segment_rooms, spin_spot
@@ -83,7 +89,9 @@ from .parsing import (
     CLEAN_MODE,
     ViomiState,
     cmd_clean_rooms,
+    cmd_go_to,
     cmd_pause,
+    cmd_zones,
     cmd_start,
     cmd_stop,
     error_key,
@@ -155,6 +163,9 @@ class ViomiCoordinator(DataUpdateCoordinator[ViomiState]):
         self._voice_busy = False
         self._return_cancel: Callable[[], None] | None = None
         self.auto_return_at = None  # time of the automatic return after remote control
+        self._point_target: tuple[float, float] | None = None  # last "go to" point (m), for pause/resume
+        self._target_listeners: list[Callable[[], None]] = []
+        self.targets_version = 0
 
     # -- Start/stop ---------------------------------------------------------------
     async def async_setup(self) -> None:
@@ -754,15 +765,20 @@ class ViomiCoordinator(DataUpdateCoordinator[ViomiState]):
             if props.get("mop_type") != 1:
                 raise ServiceValidationError(translation_domain=DOMAIN, translation_key="mop_pad_missing")
 
-    async def async_start(self, room_ids: list[int] | None = None) -> None:
+    async def _prepare_start(self, room_ids: list[int] | None = None) -> None:
+        """Checks and preparation before every start (whole home, rooms, zones, point)."""
         self._check_mop_ready()
         self._cancel_auto_return()
         if self.persisted.muted_by_us and self.persisted.voice_on:
             await self._send("set_voice", [1, self.persisted.voice_volume])
             self.persisted.muted_by_us = False
             self._save()
-        method, params = cmd_clean_rooms(self.props, room_ids) if room_ids else cmd_start(self.props)
         self._start_rooms = (time.monotonic(), list(room_ids or []))
+
+    async def async_start(self, room_ids: list[int] | None = None) -> None:
+        await self._prepare_start(room_ids)
+        method, params = (cmd_clean_rooms(self.props, room_ids) if room_ids
+                          else cmd_start(self.props, self._point_target))
         await self._send(method, params)
         await self._verify_started()
         self._refresh_soon()
@@ -784,10 +800,127 @@ class ViomiCoordinator(DataUpdateCoordinator[ViomiState]):
         raise HomeAssistantError(translation_domain=DOMAIN, translation_key="start_not_accepted")
 
     async def async_pause(self) -> None:
-        await self.async_command(*cmd_pause(self.props))
+        await self.async_command(*cmd_pause(self.props, self._point_target))
 
     async def async_stop(self) -> None:
         await self.async_command(*cmd_stop(self.props))
+
+    # -- Zone cleaning and "go to" ------------------------------------------------------
+    def _to_m(self, x: float, y: float, coordinates: str) -> tuple[float, float]:
+        if coordinates != COORD_MAP:
+            return float(x), float(y)
+        try:
+            return self.map.px_to_m(x, y)
+        except ValueError as err:
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key=str(err)) from err
+
+    def _zones_m(self, zones: list, coordinates: str) -> list[tuple[float, float, float, float]]:
+        """Rectangles in metres. A rectangle drawn on a rotated map becomes its bounding box in robot axes."""
+        out: list[tuple[float, float, float, float]] = []
+        for zone in zones or []:
+            if not isinstance(zone, (list, tuple)) or len(zone) != 4:
+                raise ServiceValidationError(translation_domain=DOMAIN, translation_key="zone_invalid")
+            x1, y1, x2, y2 = (float(v) for v in zone)
+            corners = [self._to_m(px, py, coordinates) for px, py in ((x1, y1), (x1, y2), (x2, y1), (x2, y2))]
+            xs, ys = [c[0] for c in corners], [c[1] for c in corners]
+            rect = (round(min(xs), 3), round(min(ys), 3), round(max(xs), 3), round(max(ys), 3))
+            if rect[2] - rect[0] < MIN_ZONE_SIDE or rect[3] - rect[1] < MIN_ZONE_SIDE:
+                raise ServiceValidationError(translation_domain=DOMAIN, translation_key="zone_too_small")
+            out.append(rect)
+        if not out:
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="zone_invalid")
+        return out
+
+    @staticmethod
+    def _check_zone_count(zones: list, repeats: int) -> None:
+        if len(zones) * repeats > MAX_ZONES:
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="too_many_zones",
+                                         translation_placeholders={"max": str(MAX_ZONES)})
+
+    async def _start_target(self, commands: list[tuple[str, list]]) -> None:
+        await self._prepare_start()
+        for method, params in commands:
+            await self._send(method, params)
+        await self._verify_started()
+        self._refresh_soon()
+
+    async def async_clean_zones(self, zones: list, repeats: int = 1, coordinates: str = COORD_MAP) -> None:
+        rects = self._zones_m(zones, coordinates)
+        self._check_zone_count(rects, repeats)
+        await self._start_target(cmd_zones(rects, repeats))
+
+    async def async_go_to(self, x: float, y: float, coordinates: str = COORD_MAP) -> None:
+        point = self._to_m(x, y, coordinates)
+        self._point_target = (round(point[0], 3), round(point[1], 3))
+        await self._start_target(cmd_go_to(*self._point_target))
+
+    # -- Saved zones and points (buttons) ----------------------------------------------
+    @callback
+    def async_add_target_listener(self, listener: Callable[[], None]) -> Callable[[], None]:
+        self._target_listeners.append(listener)
+        return lambda: self._target_listeners.remove(listener)
+
+    def _targets_changed(self) -> None:
+        self._save()
+        self.targets_version += 1
+        for listener in list(self._target_listeners) + list(self._map_listeners):  # buttons, map attributes
+            listener()
+        self.async_update_listeners()
+
+    def _find_target(self, name: str) -> dict | None:
+        key = str(name).strip().casefold()
+        return next((t for t in self.persisted.targets if t["name"].casefold() == key or t["id"] == key), None)
+
+    async def async_save_target(self, name: str, zones: list | None = None, repeats: int = 1,
+                                x: float | None = None, y: float | None = None,
+                                coordinates: str = COORD_MAP) -> None:
+        name = str(name or "").strip()
+        if not name:
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="name_required")
+        if zones:
+            rects = self._zones_m(zones, coordinates)
+            self._check_zone_count(rects, repeats)
+            data: dict = {"kind": "zone", "zones": [list(r) for r in rects], "repeats": int(repeats)}
+        elif x is not None and y is not None:
+            px, py = self._to_m(x, y, coordinates)
+            data = {"kind": "point", "point": [round(px, 3), round(py, 3)]}
+        else:
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="target_required")
+        existing = self._find_target(name)
+        if existing:
+            if existing["kind"] != data["kind"]:
+                raise ServiceValidationError(translation_domain=DOMAIN, translation_key="name_in_use",
+                                             translation_placeholders={"name": name})
+            existing.clear()
+            existing.update({"id": existing.get("id") or secrets.token_hex(4), "name": name, **data})
+        else:
+            if len(self.persisted.targets) >= MAX_TARGETS:
+                raise ServiceValidationError(translation_domain=DOMAIN, translation_key="too_many_targets",
+                                             translation_placeholders={"max": str(MAX_TARGETS)})
+            ids = {t["id"] for t in self.persisted.targets}
+            new_id = secrets.token_hex(4)
+            while new_id in ids:
+                new_id = secrets.token_hex(4)
+            self.persisted.targets.append({"id": new_id, "name": name, **data})
+        self._targets_changed()
+
+    async def async_delete_target(self, name: str) -> None:
+        target = self._find_target(name)
+        if target is None:
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="unknown_target",
+                                         translation_placeholders={"name": str(name)})
+        self.persisted.targets.remove(target)
+        self._targets_changed()
+
+    async def async_run_target(self, target_id: str) -> None:
+        target = next((t for t in self.persisted.targets if t["id"] == target_id), None)
+        if target is None:
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="unknown_target",
+                                         translation_placeholders={"name": target_id})
+        if target["kind"] == "zone":
+            await self.async_clean_zones(target["zones"], int(target.get("repeats", 1)), coordinates=COORD_ROBOT)
+        else:
+            await self.async_go_to(target["point"][0], target["point"][1], coordinates=COORD_ROBOT)
 
     async def async_return_home(self) -> None:
         self._cancel_auto_return()

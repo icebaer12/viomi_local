@@ -817,6 +817,22 @@ class MapData:
         size = (max(1, round((x1 - x0) * s)), max(1, round((y1 - y0) * s)))
         return Transform(s, 0.0, -x0 * s, y1 * s, True), size, "trail"
 
+    def px_to_m(self, x: float, y: float) -> tuple[float, float]:
+        """Pixel of the map image -> metres in the robot's coordinate system."""
+        with self.lock:
+            t, _size, _mode = self._view()
+        if t is None:
+            raise ValueError("map_not_calibrated")
+        return t.to_m(float(x), float(y))
+
+    def m_to_px(self, points: list[tuple[float, float]]) -> list[tuple[float, float]] | None:
+        """Metres -> pixels of the current map image (None: no calibrated map)."""
+        with self.lock:
+            t, _size, _mode = self._view()
+        if t is None:
+            return None
+        return [t.to_px(x, y) for x, y in points]
+
     def info(self, docked: bool) -> dict:
         """Data for attributes and the map (without drawing)."""
         with self.lock:

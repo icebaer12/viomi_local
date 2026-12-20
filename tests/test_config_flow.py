@@ -45,13 +45,29 @@ async def test_user_flow(hass: HomeAssistant, mock_validate: AsyncMock) -> None:
     assert result["result"].minor_version == 2
 
 
+async def test_user_flow_untested_model(hass: HomeAssistant, mock_validate: AsyncMock) -> None:
+    """A model with the same commands but not tested yet: note first, then the entry."""
+    mock_validate.return_value = (DEVICE_ID, {**INFO, "model": "viomi.vacuum.v7"})
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_HOST: HOST, CONF_TOKEN: TOKEN}
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "untested_model"
+    assert result["description_placeholders"] == {"model": "viomi.vacuum.v7"}
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["title"] == "Viomi V7"
+    assert result["data"] == {CONF_HOST: HOST, CONF_TOKEN: TOKEN}
+
+
 @pytest.mark.parametrize(
     ("side_effect", "return_value", "errors"),
     [
         (cf.CannotConnect, None, {"base": "cannot_connect"}),
         (cf.InvalidToken, None, {"base": "invalid_token"}),
         (RuntimeError, None, {"base": "unknown"}),
-        (None, (DEVICE_ID, {"model": "viomi.vacuum.v7"}), {"base": "unsupported_model"}),
+        (None, (DEVICE_ID, {"model": "viomi.vacuum.v18"}), {"base": "unsupported_model"}),
     ],
 )
 async def test_user_flow_errors_recover(
@@ -138,7 +154,7 @@ async def test_reconfigure_new_token(
         (cf.CannotConnect, None, {"base": "cannot_connect"}),
         (cf.InvalidToken, None, {"base": "invalid_token"}),
         (RuntimeError, None, {"base": "unknown"}),
-        (None, (DEVICE_ID, {"model": "viomi.vacuum.v7"}), {"base": "unsupported_model"}),
+        (None, (DEVICE_ID, {"model": "viomi.vacuum.v18"}), {"base": "unsupported_model"}),
     ],
 )
 async def test_reconfigure_errors_recover(
@@ -203,7 +219,7 @@ async def test_reauth(hass: HomeAssistant, entry: MockConfigEntry, mock_validate
         (cf.CannotConnect, None, {"base": "cannot_connect"}),
         (cf.InvalidToken, None, {"base": "invalid_token"}),
         (RuntimeError, None, {"base": "unknown"}),
-        (None, (DEVICE_ID, {"model": "viomi.vacuum.v7"}), {"base": "unsupported_model"}),
+        (None, (DEVICE_ID, {"model": "viomi.vacuum.v18"}), {"base": "unsupported_model"}),
     ],
 )
 async def test_reauth_errors_recover(

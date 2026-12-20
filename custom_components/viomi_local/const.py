@@ -3,10 +3,28 @@
 from __future__ import annotations
 
 DOMAIN = "viomi_local"
-VERSION = "0.5.0"
+VERSION = "0.6.0"
 
-SUPPORTED_MODELS = ("viomi.vacuum.v8",)
+# Models with the same miIO command set (python-miio "viomivacuum"). Verified = confirmed by a real installation;
+# the others can be set up with a note and become verified after positive test reports.
+VERIFIED_MODELS = ("viomi.vacuum.v8",)
+UNTESTED_MODELS = ("viomi.vacuum.v6", "viomi.vacuum.v7", "viomi.vacuum.v10", "viomi.vacuum.v13")
+SUPPORTED_MODELS = VERIFIED_MODELS + UNTESTED_MODELS
+MODEL_NAMES = {
+    "viomi.vacuum.v8": "Mi Robot Vacuum-Mop P (STYTJ02YM)",
+    "viomi.vacuum.v7": "Mi Robot Vacuum-Mop P (STY02YM)",
+    "viomi.vacuum.v6": "Viomi V2 (V-RVCLM21B)",
+    "viomi.vacuum.v10": "Viomi vacuum (v10)",
+    "viomi.vacuum.v13": "Viomi vacuum (v13)",
+}
 DEFAULT_NAME = "Viomi V8"
+
+
+def default_name(model: str | None) -> str:
+    """Device name for a new entry: "Viomi V8", "Viomi V7", ..."""
+    suffix = (model or "").rsplit(".", 1)[-1]
+    return f"Viomi {suffix.upper()}" if suffix.startswith("v") and suffix[1:].isdigit() else DEFAULT_NAME
+
 
 # Options
 # removed in 0.4.0 (fixed intervals); dropped from existing entries by the 1.2 migration
@@ -74,5 +92,18 @@ SERVICE_REMOTE_CONTROL = "remote_control"
 SERVICE_MEASURE_POSITION = "measure_position"
 SERVICE_CALIBRATE_MAP = "calibrate_map"
 SERVICE_MAP_ROOM = "map_room"
+SERVICE_CLEAN_ZONE = "clean_zone"
+SERVICE_GO_TO = "go_to"
+SERVICE_SAVE_TARGET = "save_target"
+SERVICE_DELETE_TARGET = "delete_target"
+
+# Zone cleaning and "go to"
+MAX_ZONES = 10  # rectangles per zone cleaning, repeats included
+MAX_REPEATS = 3
+MAX_TARGETS = 30  # saved zones and points
+MIN_ZONE_SIDE = 0.3  # m
+TARGET_FACTOR = 1.0  # robot units per metre of get_curpos (to be confirmed on the robot)
+COORD_ROBOT = "robot"  # metres in the robot's coordinate system (as reported by get_curpos)
+COORD_MAP = "map"  # pixels of the map image (as used by the Viomi Map card)
 
 CARD_URL = "/viomi_local/viomi-cards.js"

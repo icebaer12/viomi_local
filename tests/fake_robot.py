@@ -33,6 +33,8 @@ class FakeRobot:
         self.accept_start = True
         self.start_err = 0  # err_state after a start (e.g. 2110 self-check, 501 error)
         self.started_rooms: list[int] = []
+        self.zones: list[str] = []
+        self.point: list | None = None
 
     # -- what the robot does --------------------------------------------------------------------
     def handle(self, method: str, params: list):
@@ -67,8 +69,25 @@ class FakeRobot:
         if method == "set_mode":
             if len(params) == 1:  # leave remote control
                 p.update(mode=0, run_state=1)
+            elif params[0] == 3 and params[1] == 1 and self.zones and self.accept_start:  # zone start/resume
+                p.update(mode=3, run_state=3, err_state=self.start_err)
+            elif params[0] == 3 and params[1] == 3:  # zone pause
+                p["run_state"] = 2
             else:
                 p["run_state"] = 0
+            return ["ok"]
+        if method == "set_zone":
+            assert params[0] == len(params) - 1
+            self.zones = list(params[1:])
+            return ["ok"]
+        if method == "set_pointclean":
+            if params[0] == 1 and self.accept_start:
+                self.point = list(params[1:])
+                p.update(mode=4, run_state=3, err_state=self.start_err)
+            elif params[0] == 3:
+                p["run_state"] = 2
+            elif params[0] == 0:
+                p.update(run_state=0)
             return ["ok"]
         if method == "set_charge":
             p["run_state"] = 4

@@ -30,11 +30,12 @@ from .const import (
     DEFAULT_REMOTE_AUTO_RETURN,
     DEFAULT_REMOTE_RETURN_DELAY,
     DEFAULT_MUTE_DELAY,
-    DEFAULT_NAME,
     DOMAIN,
     OBSOLETE_OPTIONS,
     LIFETIME_OPTIONS,
     SUPPORTED_MODELS,
+    UNTESTED_MODELS,
+    default_name,
 )
 from .miio import MiioClient, MiioError, MiioTimeout
 from .parsing import parse_token
@@ -95,6 +96,7 @@ def _has_mac(hass: HomeAssistant, entry_id: str, mac: str) -> bool:
 class ViomiConfigFlow(ConfigFlow, domain=DOMAIN):
     VERSION = 1
     MINOR_VERSION = 2
+    _new_entry: tuple[str, dict[str, str]]
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         errors: dict[str, str] = {}
@@ -115,17 +117,18 @@ class ViomiConfigFlow(ConfigFlow, domain=DOMAIN):
                     _LOGGER.exception("Unexpected error during setup")
                     errors["base"] = "unknown"
                 else:
-                    if info.get("model") not in SUPPORTED_MODELS:
+                    model = info.get("model")
+                    if model not in SUPPORTED_MODELS:
                         errors["base"] = "unsupported_model"
                     else:
                         await self.async_set_unique_id(str(did))
                         self._abort_if_unique_id_configured(
                             updates={CONF_HOST: host, CONF_TOKEN: token.hex()}
                         )
-                        return self.async_create_entry(
-                            title=DEFAULT_NAME,
-                            data={CONF_HOST: host, CONF_TOKEN: token.hex()},
-                        )
+                        self._new_entry = (model, {CONF_HOST: host, CONF_TOKEN: token.hex()})
+                        if model in UNTESTED_MODELS:
+                            return await self.async_step_untested_model()
+                        return self.async_create_entry(title=default_name(model), data=self._new_entry[1])
 
         schema = vol.Schema(
             {
@@ -138,6 +141,14 @@ class ViomiConfigFlow(ConfigFlow, domain=DOMAIN):
             data_schema=self.add_suggested_values_to_schema(schema, user_input or {}),
             errors=errors,
         )
+
+    async def async_step_untested_model(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Same command set as the verified model, but not tested yet: set up after a note."""
+        model, data = self._new_entry
+        if user_input is not None:
+            return self.async_create_entry(title=default_name(model), data=data)
+        return self.async_show_form(step_id="untested_model", data_schema=vol.Schema({}),
+                                    description_placeholders={"model": model})
 
     async def async_step_reconfigure(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Change the IP address (and the token if needed) of a configured robot."""

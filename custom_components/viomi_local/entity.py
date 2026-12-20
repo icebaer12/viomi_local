@@ -5,7 +5,7 @@ from __future__ import annotations
 from homeassistant.helpers.device_registry import CONNECTION_NETWORK_MAC, DeviceInfo, format_mac
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DOMAIN
+from .const import DOMAIN, MODEL_NAMES
 from .coordinator import ViomiCoordinator
 
 
@@ -25,7 +25,7 @@ class ViomiEntity(CoordinatorEntity[ViomiCoordinator]):
             connections={(CONNECTION_NETWORK_MAC, format_mac(mac))} if mac else set(),
             name=entry.title,
             manufacturer="Xiaomi / Viomi",
-            model="Mi Robot Vacuum-Mop P (STYTJ02YM)",
+            model=MODEL_NAMES.get(info.get("model"), "Viomi vacuum"),
             model_id=info.get("model"),
             sw_version=info.get("fw_ver"),
             hw_version=coordinator.props.get("hw_info"),

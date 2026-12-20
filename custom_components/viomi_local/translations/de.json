@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Viomi-Saugroboter (lokal)",
-        "description": "Mi Robot Vacuum-Mop P (STYTJ02YM / STYJ02YM, viomi.vacuum.v8) direkt im WLAN verbinden, ohne Cloud.",
+        "description": "Viomi-Saugroboter direkt im WLAN verbinden, ohne Cloud. Bestätigt: Mi Robot Vacuum-Mop P (STYTJ02YM / STYJ02YM, viomi.vacuum.v8). Noch nicht getestet, sollten aber funktionieren: viomi.vacuum.v6, v7, v10, v13.",
         "data": {
           "host": "IP-Adresse",
           "token": "Token"
@@ -34,13 +34,17 @@
         "data_description": {
           "token": "32 Hex-Zeichen (0-9, a-f), mit dem Token-Extractor neu auslesen"
         }
+      },
+      "untested_model": {
+        "title": "Modell noch nicht getestet",
+        "description": "Dein Roboter meldet das Modell {model}. Er nutzt dieselben Befehle wie der bestätigte Mi Robot Vacuum-Mop P (viomi.vacuum.v8), wurde mit dieser Integration aber noch nicht getestet. Die meisten Funktionen sollten laufen. Bitte schick einen kurzen Testbericht (funktioniert / funktioniert nicht) über den Issue-Tracker der Integration, damit das Modell als bestätigt markiert werden kann. Einrichtung fortsetzen?"
       }
     },
     "error": {
       "cannot_connect": "Keine Antwort vom Roboter. IP-Adresse und Netz prüfen.",
       "invalid_token": "Der Roboter antwortet, lehnt den Token aber ab.",
       "invalid_token_format": "Der Token muss aus 32 Hex-Zeichen (0-9, a-f) bestehen.",
-      "unsupported_model": "Nicht unterstütztes Modell (erwartet: viomi.vacuum.v8).",
+      "unsupported_model": "Nicht unterstütztes Modell. Die Integration arbeitet mit viomi.vacuum.v6, v7, v8, v10 und v13 (miIO). Neuere Viomi-Modelle, die nur MIoT sprechen, werden nicht unterstützt.",
       "unknown": "Unerwarteter Fehler, siehe Protokoll."
     },
     "abort": {
@@ -138,7 +142,9 @@
           "idle": "Bereit",
           "remote_control": "Fernsteuerung",
           "error": "Fehler",
-          "unknown": "Unbekannt"
+          "unknown": "Unbekannt",
+          "zone_cleaning": "Zonenreinigung",
+          "going_to_point": "Fährt zum Ziel"
         }
       },
       "cleaned_area": {
@@ -328,6 +334,12 @@
       },
       "clean_room": {
         "name": "Raum reinigen: {room}"
+      },
+      "clean_zone": {
+        "name": "Zone reinigen: {name}"
+      },
+      "go_to": {
+        "name": "Fahre zu: {name}"
       }
     },
     "event": {
@@ -366,7 +378,9 @@
               "idle": "Bereit",
               "remote_control": "Fernsteuerung",
               "error": "Fehler",
-              "unknown": "Unbekannt"
+              "unknown": "Unbekannt",
+              "zone_cleaning": "Zonenreinigung",
+              "going_to_point": "Fährt zum Ziel"
             }
           },
           "connection_outages_today": {
@@ -445,6 +459,82 @@
           "description": "Name oder ID des Raums; leer = Zuordnung entfernen."
         }
       }
+    },
+    "clean_zone": {
+      "name": "Zone reinigen",
+      "description": "Reinigt ein oder mehrere Rechtecke.",
+      "fields": {
+        "zones": {
+          "name": "Zonen",
+          "description": "Liste von Rechtecken [x1, y1, x2, y2]."
+        },
+        "repeats": {
+          "name": "Wiederholungen",
+          "description": "Wie oft jede Zone gereinigt wird (1–3)."
+        },
+        "coordinates": {
+          "name": "Koordinaten",
+          "description": "Meter im Koordinatensystem des Roboters (wie im Attribut position) oder Pixel des Kartenbilds."
+        }
+      }
+    },
+    "go_to": {
+      "name": "Fahre hierhin",
+      "description": "Fährt zu einem Punkt und reinigt dort.",
+      "fields": {
+        "x": {
+          "name": "X",
+          "description": "X-Koordinate."
+        },
+        "y": {
+          "name": "Y",
+          "description": "Y-Koordinate."
+        },
+        "coordinates": {
+          "name": "Koordinaten",
+          "description": "Meter im Koordinatensystem des Roboters (wie im Attribut position) oder Pixel des Kartenbilds."
+        }
+      }
+    },
+    "save_target": {
+      "name": "Zone oder Punkt speichern",
+      "description": "Speichert Zonen oder einen Punkt unter einem Namen. Dafür entsteht eine Taste; gleicher Name überschreibt.",
+      "fields": {
+        "name": {
+          "name": "Name",
+          "description": "Name der Zone oder des Punkts."
+        },
+        "zones": {
+          "name": "Zonen",
+          "description": "Liste von Rechtecken [x1, y1, x2, y2] (für eine Zone)."
+        },
+        "repeats": {
+          "name": "Wiederholungen",
+          "description": "Wie oft jede Zone gereinigt wird (1–3)."
+        },
+        "x": {
+          "name": "X",
+          "description": "X-Koordinate (für einen Punkt)."
+        },
+        "y": {
+          "name": "Y",
+          "description": "Y-Koordinate (für einen Punkt)."
+        },
+        "coordinates": {
+          "name": "Koordinaten",
+          "description": "Meter im Koordinatensystem des Roboters oder Pixel des Kartenbilds."
+        }
+      }
+    },
+    "delete_target": {
+      "name": "Zone oder Punkt löschen",
+      "description": "Löscht eine gespeicherte Zone oder einen Punkt samt Taste.",
+      "fields": {
+        "name": {
+          "name": "Name",
+          "description": "Name der Zone oder des Punkts."
+        }
+      }
     }
   },
   "selector": {
@@ -467,6 +557,12 @@
         "reset": "Alle Punkte entfernen (mit „Wiederholen“ zurückholbar)",
         "set_dock": "Dock setzen",
         "clear_dock": "Dock entfernen"
+      }
+    },
+    "coordinates": {
+      "options": {
+        "robot": "Meter (Roboter-Koordinaten)",
+        "map": "Pixel des Kartenbilds"
       }
     }
   },
@@ -533,6 +629,33 @@
     },
     "no_reply": {
       "message": "Der Roboter ist erreichbar, beantwortet aber keine Anfragen. Hält das an, hat sich vermutlich das Token geändert."
+    },
+    "map_not_calibrated": {
+      "message": "Die Karte ist noch nicht kalibriert: erst in der Kachel Viomi Map kalibrieren oder die Koordinaten in Metern angeben (coordinates: robot)."
+    },
+    "zone_invalid": {
+      "message": "Eine Zone braucht vier Zahlen: x1, y1, x2, y2."
+    },
+    "zone_too_small": {
+      "message": "Die Zone ist zu klein (mindestens 30 cm je Seite)."
+    },
+    "too_many_zones": {
+      "message": "Zu viele Zonen: höchstens {max} Rechtecke je Reinigung, Wiederholungen mitgezählt."
+    },
+    "name_required": {
+      "message": "Bitte einen Namen eingeben."
+    },
+    "target_required": {
+      "message": "Entweder Zonen oder einen Punkt (x, y) angeben."
+    },
+    "name_in_use": {
+      "message": "Der Name {name} wird schon für eine andere Art von Ziel (Zone oder Punkt) verwendet."
+    },
+    "too_many_targets": {
+      "message": "Höchstens {max} gespeicherte Zonen und Punkte."
+    },
+    "unknown_target": {
+      "message": "Unbekannte gespeicherte Zone oder unbekannter Punkt: {name}"
     }
   }
 }

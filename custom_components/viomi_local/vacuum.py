@@ -9,7 +9,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .const import DOMAIN
+from .const import COORD_ROBOT, DOMAIN
 from .coordinator import ViomiConfigEntry, ViomiCoordinator
 from .entity import ViomiEntity
 from .parsing import FAN_SPEED, RUN_STATE, error_key, is_error, is_remote, status_key
@@ -152,6 +152,20 @@ class ViomiVacuum(ViomiEntity, StateVacuumEntity):
 
     async def async_measure_position(self) -> None:
         await self.coordinator.async_measure_position()
+
+    async def async_clean_zone(self, zones: list, repeats: int = 1, coordinates: str = COORD_ROBOT) -> None:
+        await self.coordinator.async_clean_zones(zones, repeats, coordinates)
+
+    async def async_go_to(self, x: float, y: float, coordinates: str = COORD_ROBOT) -> None:
+        await self.coordinator.async_go_to(x, y, coordinates)
+
+    async def async_save_target(self, name: str, zones: list | None = None, repeats: int = 1,
+                                x: float | None = None, y: float | None = None,
+                                coordinates: str = COORD_ROBOT) -> None:
+        await self.coordinator.async_save_target(name, zones, repeats, x, y, coordinates)
+
+    async def async_delete_target(self, name: str) -> None:
+        await self.coordinator.async_delete_target(name)
 
     async def async_calibrate_map(self, action: str, x: float | None = None, y: float | None = None,
                                   index: int | None = None) -> None:

@@ -7,7 +7,7 @@
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from datetime import datetime
 
 from .parsing import (
@@ -32,6 +32,8 @@ class Persisted:
     muted_by_us: bool = False
     mute_in_dock: bool = False
     last_cleaning: dict | None = None
+    # saved zones and points: {id, name, kind ('zone'|'point'), zones [[x1,y1,x2,y2]], repeats, point [x,y]} in metres
+    targets: list[dict] = field(default_factory=list)
 
     def to_dict(self) -> dict:
         return asdict(self)

@@ -8,6 +8,8 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
+from .const import TARGET_FACTOR
+
 PROPS = [
     "battary_life", "box_type", "err_state", "has_map", "has_newmap",
     "hw_info", "is_charge", "is_mop", "is_work", "light_state", "mode",
@@ -25,6 +27,8 @@ ACTIVE_RUN_STATES = {2, 3, 4, 6, 7}  # fast polling
 POSITION_RUN_STATES = {2, 3, 4, 6, 7}  # get_curpos returns points here (not during remote control)
 SESSION_END_RUN_STATES = {0, 1, 5}
 REMOTE_EDGE = 5  # field "mode" during remote control
+ZONE_MODE = 3  # field "mode" during zone cleaning
+POINT_MODE = 4  # field "mode" while driving to a point ("go to")
 
 INFO_CODES = {
     0: "none", 2101: "low_battery_recharging", 2102: "returning", 2103: "charging",
@@ -43,7 +47,7 @@ ERROR_CODES = {
 ERROR_OPTIONS = ["none", "unknown_error", *sorted(set(ERROR_CODES.values()))]
 STATUS_OPTIONS = [
     "docked_charging", "docked_full", "docked", "cleaning", "self_check", "returning",
-    "paused", "idle", "remote_control", "error", "unknown",
+    "paused", "idle", "remote_control", "zone_cleaning", "going_to_point", "error", "unknown",
 ]
 
 CLEAN_MODE = {0: "vacuum", 1: "vacuum_and_mop", 2: "mop"}  # field is_mop / command set_mop
@@ -97,7 +101,9 @@ def status_key(props: dict) -> str:
     if run_state == 5:
         return {2103: "docked_charging", 2105: "docked_full"}.get(err_state, "docked")
     if run_state in CLEANING_RUN_STATES:
-        return "self_check" if err_state == 2110 else "cleaning"
+        if err_state == 2110:
+            return "self_check"
+        return {ZONE_MODE: "zone_cleaning", POINT_MODE: "going_to_point"}.get(props.get("mode"), "cleaning")
     if run_state == 4:
         return "returning"
     if run_state == 2:
@@ -115,20 +121,58 @@ def edge(props: dict) -> int:
 
 # Commands (method, parameters) -------------------------------------------------
 
-def cmd_start(props: dict) -> tuple[str, list]:
-    """Clean the whole home; resumes when paused."""
+def _target_run(props: dict, mode: int, run_states: set[int]) -> bool:
+    return props.get("mode") == mode and props.get("run_state") in run_states
+
+
+def _coord(value: float) -> float:
+    return round(float(value) * TARGET_FACTOR, 2)
+
+
+def cmd_start(props: dict, point: tuple[float, float] | None = None) -> tuple[str, list]:
+    """Clean the whole home; resumes when paused (also a paused zone cleaning or "go to")."""
+    if _target_run(props, ZONE_MODE, {2}):
+        return "set_mode", [ZONE_MODE, 1]
+    if _target_run(props, POINT_MODE, {2}) and point:
+        return "set_pointclean", [1, _coord(point[0]), _coord(point[1])]
     return "set_mode_withroom", [edge(props), 1, 0]
+
+
+def cmd_zones(zones: list[tuple[float, float, float, float]], repeats: int = 1) -> list[tuple[str, list]]:
+    """Zone cleaning: rectangles (x1, y1, x2, y2) in metres; a repeat is the same rectangle once more."""
+    entries: list[str] = []
+    for x1, y1, x2, y2 in zones:
+        x0, xb = sorted((_coord(x1), _coord(x2)))
+        y0, yb = sorted((_coord(y1), _coord(y2)))
+        for _ in range(repeats):
+            corners = (x0, yb, x0, y0, xb, y0, xb, yb)
+            entries.append("_".join(str(v) for v in (len(entries), 0, *corners)))
+    return [("set_uploadmap", [1]), ("set_zone", [len(entries), *entries]), ("set_mode", [ZONE_MODE, 1])]
+
+
+def cmd_go_to(x: float, y: float) -> list[tuple[str, list]]:
+    """Drive to a point (metres) and clean there."""
+    return [("set_uploadmap", [0]), ("set_pointclean", [1, _coord(x), _coord(y)])]
 
 
 def cmd_clean_rooms(props: dict, room_ids: list[int]) -> tuple[str, list]:
     return "set_mode_withroom", [edge(props), 1, len(room_ids), *room_ids]
 
 
-def cmd_pause(props: dict) -> tuple[str, list]:
+def cmd_pause(props: dict, point: tuple[float, float] | None = None) -> tuple[str, list]:
+    if _target_run(props, ZONE_MODE, ACTIVE_RUN_STATES):
+        return "set_mode", [ZONE_MODE, 3]
+    if _target_run(props, POINT_MODE, ACTIVE_RUN_STATES):
+        x, y = point or (0.0, 0.0)
+        return "set_pointclean", [3, _coord(x), _coord(y)]
     return "set_mode_withroom", [edge(props), 2, 0]
 
 
 def cmd_stop(props: dict) -> tuple[str, list]:
+    if _target_run(props, ZONE_MODE, ACTIVE_RUN_STATES):
+        return "set_mode", [ZONE_MODE, 0]
+    if _target_run(props, POINT_MODE, ACTIVE_RUN_STATES):
+        return "set_pointclean", [0, 0, 0]
     return "set_mode", [edge(props), 0]
 
 

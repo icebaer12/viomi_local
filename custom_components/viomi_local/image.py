@@ -38,7 +38,7 @@ class ViomiMapImage(ViomiEntity, ImageEntity):
     _unrecorded_attributes = frozenset({
         "calibration_points", "calibration", "dock_px", "robot_px", "vacuum_position", "position_valid",
         "measuring", "map_mode", "width", "height", "trail_points", "last_cleaning", "rooms", "regions",
-        "room_names",
+        "room_names", "zones_available", "targets",
     })
 
     def __init__(self, coordinator: ViomiCoordinator) -> None:
@@ -127,7 +127,7 @@ class ViomiMapImage(ViomiEntity, ImageEntity):
     def _attrs_key_now(self) -> tuple:
         c = self.coordinator
         names = tuple(sorted(c.data.rooms.items())) if c.data else ()
-        return (c.map.version, c.docked, c.position_valid, c.measuring, names)
+        return (c.map.version, c.docked, c.position_valid, c.measuring, names, c.targets_version)
 
     @callback
     def _schedule_attrs(self) -> None:
@@ -190,4 +190,26 @@ class ViomiMapImage(ViomiEntity, ImageEntity):
             attrs["room_names"] = {str(k): v for k, v in names.items()}
         if rooms:
             attrs["rooms"] = rooms  # for the Xiaomi Vacuum Map Card ("Generate rooms config"), millimetres
+        attrs["zones_available"] = "calibration_points" in info  # metres <-> pixels known
+        attrs["targets"] = self._targets_px(c)
         return attrs
+
+    @staticmethod
+    def _targets_px(c: ViomiCoordinator) -> list[dict[str, Any]]:
+        """Saved zones and points in pixels of the current map image (for the Viomi Map card)."""
+        out: list[dict[str, Any]] = []
+        for t in list(c.persisted.targets):
+            item: dict[str, Any] = {"id": t["id"], "name": t["name"], "kind": t["kind"]}
+            if t["kind"] == "zone":
+                polys = []
+                for x1, y1, x2, y2 in t["zones"]:
+                    px = c.map.m_to_px([(x1, y1), (x1, y2), (x2, y2), (x2, y1)])
+                    if px:
+                        polys.append([[round(a, 1), round(b, 1)] for a, b in px])
+                item.update(repeats=t.get("repeats", 1), zones=polys, zones_m=t["zones"])
+            else:
+                px = c.map.m_to_px([tuple(t["point"])])
+                item["point"] = [round(px[0][0], 1), round(px[0][1], 1)] if px else None
+                item["point_m"] = t["point"]
+            out.append(item)
+        return out

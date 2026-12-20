@@ -16,7 +16,7 @@ from homeassistant.util import dt as dt_util
 from .const import (
     CONF_BIN_THRESHOLD, CONF_BIN_THRESHOLD_COMBO, CONF_CHARGE_WATCH, CONF_LIFE_FILTER,
     CONF_LIFE_MAIN_BRUSH, CONF_LIFE_MOP, CONF_LIFE_SIDE_BRUSH, CONF_MIN_CLEANING_MIN, CONF_MUTE_DELAY,
-    CONF_REMOTE_AUTO_RETURN, CONF_REMOTE_RETURN_DELAY, VERSION,
+    CONF_REMOTE_AUTO_RETURN, CONF_REMOTE_RETURN_DELAY, VERIFIED_MODELS, VERSION,
 )
 from .coordinator import ViomiConfigEntry
 from .parsing import consumable_values
@@ -72,7 +72,11 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: ViomiCo
             "muted_by_us": p.muted_by_us,
             "mute_in_dock": p.mute_in_dock,
             "last_cleaning": _cleaning_summary(p.last_cleaning),
+            # counts only: names and coordinates of saved zones/points describe the home
+            "saved_zones": sum(1 for t in p.targets if t.get("kind") == "zone"),
+            "saved_points": sum(1 for t in p.targets if t.get("kind") == "point"),
         },
+        "model_verified": info.get("model") in VERIFIED_MODELS,
         "connection_outages_today": c.outages_today,
         "session": None if session is None else {
             "area_at_start": session.area_at_start, "saw_reset": session.saw_reset,
