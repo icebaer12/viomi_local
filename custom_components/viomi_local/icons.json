@@ -1,0 +1,202 @@
+{
+  "entity": {
+    "sensor": {
+      "battery": {
+        "default": "mdi:battery"
+      },
+      "status": {
+        "default": "mdi:robot-vacuum",
+        "state": {
+          "docked_charging": "mdi:battery-charging",
+          "docked_full": "mdi:battery",
+          "docked": "mdi:home-outline",
+          "cleaning": "mdi:robot-vacuum",
+          "self_check": "mdi:magnify-scan",
+          "returning": "mdi:home-import-outline",
+          "paused": "mdi:pause-circle-outline",
+          "idle": "mdi:robot-vacuum-variant",
+          "remote_control": "mdi:gamepad-variant-outline",
+          "error": "mdi:alert-circle",
+          "unknown": "mdi:help-circle-outline"
+        }
+      },
+      "cleaned_area": {
+        "default": "mdi:texture-box"
+      },
+      "cleaning_time": {
+        "default": "mdi:timer-outline"
+      },
+      "cleanings_today": {
+        "default": "mdi:counter"
+      },
+      "area_since_emptied": {
+        "default": "mdi:trash-can-outline"
+      },
+      "error": {
+        "default": "mdi:alert-circle-outline",
+        "state": {
+          "none": "mdi:check-circle-outline"
+        }
+      },
+      "bin_type": {
+        "default": "mdi:tray",
+        "state": {
+          "no_bin": "mdi:tray-remove",
+          "water": "mdi:water",
+          "vacuum_and_water": "mdi:tray-plus"
+        }
+      },
+      "main_brush_wear": {
+        "default": "mdi:broom"
+      },
+      "main_brush_hours": {
+        "default": "mdi:broom"
+      },
+      "side_brush_wear": {
+        "default": "mdi:pinwheel-outline"
+      },
+      "side_brush_hours": {
+        "default": "mdi:pinwheel-outline"
+      },
+      "filter_wear": {
+        "default": "mdi:air-filter"
+      },
+      "filter_hours": {
+        "default": "mdi:air-filter"
+      },
+      "mop_wear": {
+        "default": "mdi:water-outline"
+      },
+      "mop_hours": {
+        "default": "mdi:water-outline"
+      },
+      "voice_status": {
+        "default": "mdi:account-voice",
+        "state": {
+          "on": "mdi:account-voice",
+          "off": "mdi:account-voice-off",
+          "muted_in_dock": "mdi:volume-off"
+        }
+      },
+      "current_room": {
+        "default": "mdi:map-marker-radius"
+      }
+    },
+    "binary_sensor": {
+      "bin_full": {
+        "default": "mdi:delete-empty-outline",
+        "state": {
+          "on": "mdi:delete-alert-outline"
+        }
+      },
+      "mop_attached": {
+        "default": "mdi:water-off-outline",
+        "state": {
+          "on": "mdi:water-check-outline"
+        }
+      },
+      "mop_remove": {
+        "default": "mdi:water-check-outline",
+        "state": {
+          "on": "mdi:water-alert-outline"
+        }
+      },
+      "dock_not_charging": {
+        "default": "mdi:battery-alert-variant-outline"
+      }
+    },
+    "select": {
+      "clean_mode": {
+        "default": "mdi:robot-vacuum",
+        "state": {
+          "vacuum": "mdi:robot-vacuum",
+          "vacuum_and_mop": "mdi:robot-vacuum-variant",
+          "mop": "mdi:water"
+        }
+      },
+      "fan_speed": {
+        "default": "mdi:fan",
+        "state": {
+          "silent": "mdi:fan-speed-1",
+          "standard": "mdi:fan-speed-2",
+          "medium": "mdi:fan-speed-3",
+          "turbo": "mdi:fan-plus"
+        }
+      },
+      "water_grade": {
+        "default": "mdi:water",
+        "state": {
+          "low": "mdi:water-outline",
+          "medium": "mdi:water-percent",
+          "high": "mdi:water"
+        }
+      }
+    },
+    "switch": {
+      "repeat_cleaning": {
+        "default": "mdi:repeat",
+        "state": {
+          "off": "mdi:repeat-off"
+        }
+      },
+      "do_not_disturb": {
+        "default": "mdi:minus-circle-outline",
+        "state": {
+          "on": "mdi:minus-circle"
+        }
+      },
+      "voice": {
+        "default": "mdi:account-voice",
+        "state": {
+          "off": "mdi:account-voice-off"
+        }
+      },
+      "mute_in_dock": {
+        "default": "mdi:volume-off"
+      }
+    },
+    "number": {
+      "voice_volume": {
+        "default": "mdi:volume-high"
+      }
+    },
+    "button": {
+      "locate": {
+        "default": "mdi:map-marker-question-outline"
+      },
+      "bin_emptied": {
+        "default": "mdi:delete-restore"
+      },
+      "clean_room": {
+        "default": "mdi:floor-plan"
+      }
+    },
+    "event": {
+      "cleaning_finished": {
+        "default": "mdi:flag-checkered"
+      }
+    },
+    "image": {
+      "map": {
+        "default": "mdi:floor-plan"
+      }
+    }
+  },
+  "services": {
+    "clean_rooms": {
+      "service": "mdi:floor-plan"
+    },
+    "remote_control": {
+      "service": "mdi:gamepad-variant-outline"
+    },
+    "measure_position": {
+      "service": "mdi:crosshairs-gps"
+    },
+    "calibrate_map": {
+      "service": "mdi:map-marker-path"
+    },
+    "map_room": {
+      "service": "mdi:floor-plan"
+    }
+  }
+}

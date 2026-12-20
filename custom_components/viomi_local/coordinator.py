@@ -1,0 +1,908 @@
+"""Data polling and control for Viomi Vacuum (Local)."""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import io
+import logging
+import math
+import shutil
+import time
+from collections.abc import Callable
+from datetime import timedelta
+from pathlib import Path
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import CONF_HOST, CONF_TOKEN
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.helpers.event import async_call_later, async_track_time_change
+from homeassistant.helpers.storage import Store
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.util import dt as dt_util
+
+from .const import (
+    COMMAND_TIMEOUT,
+    CONF_BIN_THRESHOLD,
+    CONF_BIN_THRESHOLD_COMBO,
+    CONF_MIN_CLEANING_MIN,
+    CONF_REMOTE_AUTO_RETURN,
+    CONF_REMOTE_RETURN_DELAY,
+    CONF_CHARGE_WATCH,
+    CONF_MUTE_DELAY,
+    DEFAULT_CHARGE_WATCH,
+    CONF_SCAN_ACTIVE,
+    CONF_SCAN_DOCKED,
+    CONSUMABLES_EVERY,
+    DEFAULT_BIN_THRESHOLD,
+    DEFAULT_BIN_THRESHOLD_COMBO,
+    DEFAULT_LIFETIMES,
+    DEFAULT_MIN_CLEANING_MIN,
+    DEFAULT_REMOTE_AUTO_RETURN,
+    DEFAULT_REMOTE_RETURN_DELAY,
+    DEFAULT_MUTE_DELAY,
+    DEFAULT_SCAN_ACTIVE,
+    DEFAULT_SCAN_DOCKED,
+    BACKGROUND_FILE,
+    DOMAIN,
+    LIFETIME_OPTIONS,
+    MAP_SAVE_DELAY,
+    MAP_STORE_VERSION,
+    MAX_BACKOFF,
+    MAX_UPLOAD_BYTES,
+    MEASURE_TIMEOUT,
+    POSITION_INTERVAL,
+    POSITION_INTERVAL_PAUSED,
+    RETRY_INTERVAL,
+    TOLERATE_ACTIVE,
+    TOLERATE_DOCKED,
+    REMOTE_HEARTBEAT,
+    REMOTE_INTERVAL,
+    ROOMS_EVERY,
+    SCAN_BIN_WATCH,
+    START_VERIFY_SECONDS,
+)
+from .logic import ChargeWatch, Persisted, Tracker, Voice
+from .mapping import MapData, load_background, prepare_view, segment_rooms, spin_spot
+from . import restart_issue
+from .miio import MiioClient, MiioDeviceError, MiioError
+from .parsing import (
+    ACTIVE_RUN_STATES,
+    CLEANING_RUN_STATES,
+    CMD_EXIT_REMOTE,
+    CMD_HOME,
+    CMD_LOCATE,
+    DIRECTION_STOP,
+    DIRECTIONS,
+    FAN_SPEED,
+    POSITION_RUN_STATES,
+    PROPS,
+    WATER_BINS,
+    WATER_GRADE,
+    CLEAN_MODE,
+    ViomiState,
+    cmd_clean_rooms,
+    cmd_pause,
+    cmd_start,
+    cmd_stop,
+    error_key,
+    is_error,
+    is_remote,
+    parse_positions,
+    parse_rooms,
+    props_to_dict,
+)
+
+_LOGGER = logging.getLogger(__name__)
+STORE_VERSION = 1
+
+type ViomiConfigEntry = ConfigEntry[ViomiCoordinator]
+
+
+class ViomiCoordinator(DataUpdateCoordinator[ViomiState]):
+    config_entry: ViomiConfigEntry
+
+    def __init__(self, hass: HomeAssistant, entry: ViomiConfigEntry, info: dict) -> None:
+        opts = entry.options
+        self.scan_active = int(opts.get(CONF_SCAN_ACTIVE, DEFAULT_SCAN_ACTIVE))
+        self.scan_docked = int(opts.get(CONF_SCAN_DOCKED, DEFAULT_SCAN_DOCKED))
+        self.remote_auto_return = bool(opts.get(CONF_REMOTE_AUTO_RETURN, DEFAULT_REMOTE_AUTO_RETURN))
+        self.remote_return_delay = int(opts.get(CONF_REMOTE_RETURN_DELAY, DEFAULT_REMOTE_RETURN_DELAY))
+        self.lifetimes = {k: float(opts.get(o, DEFAULT_LIFETIMES[k])) for k, o in LIFETIME_OPTIONS.items()}
+        super().__init__(hass, _LOGGER, config_entry=entry, name=DOMAIN,
+                         update_interval=timedelta(seconds=self.scan_docked))
+        self.client = MiioClient(entry.data[CONF_HOST], bytes.fromhex(entry.data[CONF_TOKEN]))
+        self.info = info
+        self._state = ViomiState()
+        self._store: Store[dict] = Store(hass, STORE_VERSION, f"{DOMAIN}.{entry.entry_id}")
+        self.persisted = Persisted()
+        self.tracker = Tracker(self.persisted,
+                               float(opts.get(CONF_MIN_CLEANING_MIN, DEFAULT_MIN_CLEANING_MIN)),
+                               float(opts.get(CONF_BIN_THRESHOLD, DEFAULT_BIN_THRESHOLD)),
+                               float(opts.get(CONF_BIN_THRESHOLD_COMBO, DEFAULT_BIN_THRESHOLD_COMBO)))
+        self.voice = Voice(self.persisted, float(opts.get(CONF_MUTE_DELAY, DEFAULT_MUTE_DELAY)))
+        self.charge_watch_enabled = bool(opts.get(CONF_CHARGE_WATCH, DEFAULT_CHARGE_WATCH))
+        self.charge_watch = ChargeWatch()
+        self.map = MapData()
+        self._map_store: Store[dict] = Store(hass, MAP_STORE_VERSION, f"{DOMAIN}.{entry.entry_id}.map")
+        self._map_listeners: list[Callable[[], None]] = []
+        self._map_save_cancel: Callable[[], None] | None = None
+        self._pos_task: asyncio.Task | None = None
+        self.position_valid = False  # position is valid for calibration: the robot stands still while paused
+        self.cal_position: tuple[float, float] | None = None  # position for the next calibration point (m)
+        self._consumed_pos: tuple[float, float] | None = None  # already used as a calibration point
+        self.measuring = False
+        self._prev_rs: int | None = None
+        self._learn_undock = False
+        self._start_rooms: tuple[float, list[int]] = (0.0, [])  # last started room cleaning
+        self._session_rooms: list[int] = []
+        self._last_consumables: float | None = None
+        self._last_rooms: float | None = None
+        self._failures = 0
+        self._fail_since: float | None = None  # monotonic, first failed attempt of the current series
+        self.outages_today = 0  # dropouts since midnight (diagnostics)
+        self._outage_day = None
+        self._session_listeners: list[Callable[[dict], None]] = []
+        self._remote_dir: int | None = None
+        self._remote_beat = 0.0
+        self._remote_task: asyncio.Task | None = None
+        self._remote_until = 0.0
+        self._voice_busy = False
+        self._return_cancel: Callable[[], None] | None = None
+        self.auto_return_at = None  # time of the automatic return after remote control
+
+    # -- Start/stop ---------------------------------------------------------------
+    async def async_setup(self) -> None:
+        data = await self._store.async_load()
+        loaded = Persisted.from_dict(data)
+        for key, value in loaded.to_dict().items():
+            setattr(self.persisted, key, value)
+        map_data = await self._map_store.async_load()
+        self.map = await self.hass.async_add_executor_job(MapData.from_dict, map_data)
+        meta = self.map.background_meta
+        if meta:
+            try:
+                img, regions = await self.hass.async_add_executor_job(self._load_background_file, meta)
+            except (OSError, ValueError) as err:
+                # no str(err): it may contain the full path of the configuration folder
+                _LOGGER.warning("Could not load the map image (%s), please upload it again",
+                                getattr(err, "strerror", None) or type(err).__name__)
+                img, meta, regions = None, None, None
+            self.map.set_background(img, meta, keep_calibration=img is not None, regions=regions)
+        self.config_entry.async_on_unload(
+            async_track_time_change(self.hass, self._midnight, hour=0, minute=0, second=5)
+        )
+
+    @callback
+    def _midnight(self, _now) -> None:
+        self.async_update_listeners()
+
+    def _save(self) -> None:
+        self._store.async_delay_save(self.persisted.to_dict, 2)
+
+    async def async_shutdown(self) -> None:
+        self._cancel_auto_return()
+        await super().async_shutdown()
+        if self._remote_task:
+            self._remote_task.cancel()
+        if self._pos_task:
+            self._pos_task.cancel()
+        if self._map_save_cancel:
+            self._map_save_cancel()
+            self._map_save_cancel = None
+        await self._store.async_save(self.persisted.to_dict())
+        await self._async_save_map()
+        await self.hass.async_add_executor_job(self.client.close)
+
+    @callback
+    def async_add_session_listener(self, listener: Callable[[dict], None]) -> Callable[[], None]:
+        self._session_listeners.append(listener)
+        return lambda: self._session_listeners.remove(listener)
+
+    # -- Polling (executor) ------------------------------------------------------------
+    def _fetch(self) -> ViomiState:
+        s = self._state
+        s.props = props_to_dict(self.client.send("get_prop", PROPS))
+        now = time.monotonic()
+        if self._last_consumables is None or now - self._last_consumables >= CONSUMABLES_EVERY:
+            for method, attr in (("get_consumables", "consumables_raw"), ("get_notdisturb", "dnd")):
+                try:
+                    setattr(s, attr, self.client.send(method, []))
+                except MiioDeviceError as err:
+                    _LOGGER.debug("%s not available: %s", method, err)
+            self._last_consumables = now
+        if self._last_rooms is None or now - self._last_rooms >= ROOMS_EVERY:
+            try:
+                rooms, map_id = parse_rooms(self.client.send("get_ordertime", []))
+                if rooms:
+                    s.rooms, s.map_id = rooms, map_id
+            except MiioDeviceError as err:
+                _LOGGER.debug("get_ordertime not available: %s", err)
+            self._last_rooms = now
+        return s
+
+    async def _async_update_data(self) -> ViomiState:
+        await restart_issue.async_check(self.hass)  # new version installed? -> repair issue
+        if time.monotonic() < self._remote_until:
+            return self._state  # remote control takes precedence over polling
+        try:
+            state = await self.hass.async_add_executor_job(self._fetch)
+        except (MiioError, ValueError, OSError) as err:
+            now = time.monotonic()
+            self._failures += 1
+            if self._fail_since is None:
+                self._fail_since = now
+                self._count_outage()
+            docked = self.data is not None and self.data.run_state == 5
+            limit = TOLERATE_DOCKED if docked else TOLERATE_ACTIVE
+            if self.data is not None and now - self._fail_since < limit:
+                # dropout (e.g. Wi-Fi reconnect): keep last values, no error in the log
+                _LOGGER.debug("No answer for %.0f s (tolerated up to %s s%s), keeping last values: %s",
+                              now - self._fail_since, limit, " in the dock" if docked else "", err)
+                self.update_interval = timedelta(seconds=RETRY_INTERVAL)
+                return self.data
+            backoff = min(self.scan_docked * 2, MAX_BACKOFF) if self._failures < 20 else MAX_BACKOFF
+            self.update_interval = timedelta(seconds=backoff)
+            raise UpdateFailed(f"Robot not reachable: {err} (next attempt in {backoff} s)") from err
+        if self._failures:
+            _LOGGER.debug("Robot answers again after %s failed attempt(s), %.0f s without answer",
+                          self._failures, time.monotonic() - (self._fail_since or time.monotonic()))
+        self._failures = 0
+        self._fail_since = None
+
+        session_before = self.tracker.session
+        finished, dirty = self.tracker.update(state.props, dt_util.now())
+        self._update_map_session(state, session_before, finished)
+        if self.charge_watch_enabled and self.charge_watch.update(state.props, time.monotonic()):
+            _LOGGER.info("Charge watch in the dock: %s", self.charge_watch.reason or "ok again")
+        dirty |= self.voice.sync(state.props)
+        if finished:
+            for listener in list(self._session_listeners):
+                listener(finished)
+        if dirty:
+            self._save()
+        self._auto_voice(state.props)
+
+        rs = state.run_state
+        if rs in ACTIVE_RUN_STATES or is_remote(state.props):
+            interval = self.scan_active
+        elif rs == 5 and (self.persisted.area_since_empty > 0 or self.persisted.mop_remove):
+            interval = min(SCAN_BIN_WATCH, self.scan_docked)  # do not miss the removal of the bin
+        else:
+            interval = self.scan_docked
+        due = self.voice.mute_due_in(state.props, time.monotonic())
+        if due:  # mute in the dock right after the delay, not only at the next 30 s poll
+            interval = min(interval, max(1.0, due + 0.5))
+        self.update_interval = timedelta(seconds=interval)
+        self._ensure_position_loop()
+        return state
+
+    def _count_outage(self) -> None:
+        today = dt_util.now().date()
+        if self._outage_day != today:
+            self._outage_day, self.outages_today = today, 0
+        self.outages_today += 1
+
+    @callback
+    def _auto_voice(self, props: dict) -> None:
+        action = self.voice.wanted_action(props, self.tracker.cleaning_for_real, time.monotonic())
+        if action and not self._voice_busy:
+            self._voice_busy = True
+            self.config_entry.async_create_background_task(
+                self.hass, self._apply_voice(action), f"{DOMAIN}_voice")
+
+    async def _apply_voice(self, action: str) -> None:
+        on = action == "unmute"
+        if not on:
+            # set beforehand: a poll between command and answer would otherwise see
+            # volume 0 and take it as "turned off by the user"
+            self.persisted.muted_by_us = True
+        try:
+            await self._send("set_voice", [1 if on else 0, self.persisted.voice_volume])
+            if on:
+                self.persisted.muted_by_us = False
+            self._save()
+        except HomeAssistantError as err:
+            if not on:
+                self.persisted.muted_by_us = False
+            _LOGGER.debug("Automatic voice %s failed: %s", action, err)
+        finally:
+            self._voice_busy = False
+            if self.data is not None:
+                self.async_update_listeners()  # show "voice output (current)" immediately, not only at the next poll
+
+    # -- Map: sessions, position, saving ---------------------------------------------------
+    @callback
+    def _update_map_session(self, state: ViomiState, session_before, finished: dict | None) -> None:
+        rs, prev = state.run_state, self._prev_rs
+        session = self.tracker.session
+        if session is not None and session_before is None:
+            # new run -> new trail; after an HA restart in the middle of a cleaning keep the stored one
+            if prev is not None or not len(self.map.trail):
+                self.map.start_session()
+            self._learn_undock = prev == 5
+            at, rooms = self._start_rooms
+            self._session_rooms = rooms if time.monotonic() - at < 120 else []
+            self._map_changed()
+        if session_before is not None and session is None:
+            meta = finished or {"started": session_before.started.isoformat(), "ended": dt_util.now().isoformat(),
+                                "area": session_before.cleaned_area()}
+            self.map.finish_session(session_before.is_real(), meta)
+            if session_before.is_real() and len(self._session_rooms) == 1:
+                # cleaning of exactly one room: assign the regions under the trail to this room (learning)
+                learned = self.map.learn_room(self._session_rooms[0])
+                if learned:
+                    _LOGGER.debug("Room learned from the trail: %s region(s)", len(learned))
+            self._session_rooms = []
+            self._map_changed(save_delay=2)
+        if rs == 5 and prev == 4:  # just docked: the last point lies shortly before the dock
+            self.map.learn_dock(self.map.trail.last)
+            self._map_changed(save_delay=2)
+        if rs != 2 and not self.measuring:
+            self.position_valid = False
+            self.cal_position = None
+        if rs != prev and (rs == 5 or prev == 5):
+            self._map_changed()  # display switches between the current and the last trail
+        state.position = self.map.position
+        self._prev_rs = rs
+
+    @callback
+    def async_add_map_listener(self, listener: Callable[[], None]) -> Callable[[], None]:
+        self._map_listeners.append(listener)
+        return lambda: self._map_listeners.remove(listener)
+
+    @callback
+    def _map_changed(self, save_delay: float = MAP_SAVE_DELAY) -> None:
+        for listener in list(self._map_listeners):
+            listener()
+        self._schedule_map_save(save_delay)
+
+    @callback
+    def _schedule_map_save(self, delay: float) -> None:
+        if self._map_save_cancel:
+            if delay >= MAP_SAVE_DELAY:
+                return  # saving is already scheduled
+            self._map_save_cancel()
+
+        @callback
+        def _due(_now) -> None:
+            self._map_save_cancel = None
+            self.config_entry.async_create_background_task(self.hass, self._async_save_map(), f"{DOMAIN}_map_save")
+
+        self._map_save_cancel = async_call_later(self.hass, delay, _due)
+
+    async def _async_save_map(self) -> None:
+        data = await self.hass.async_add_executor_job(self.map.to_dict)  # no compression in the event loop
+        await self._map_store.async_save(data)
+
+    @property
+    def docked(self) -> bool:
+        return self._state.run_state == 5
+
+    @callback
+    def _ensure_position_loop(self) -> None:
+        if self._pos_task is not None and not self._pos_task.done():
+            return
+        props = self._state.props
+        if props.get("run_state") in POSITION_RUN_STATES and not is_remote(props):
+            self._pos_task = self.config_entry.async_create_background_task(
+                self.hass, self._position_loop(), f"{DOMAIN}_position")
+
+    def _read_positions(self) -> tuple[bool, bool, list[tuple[float, float]]]:
+        """Executor: read get_curpos and apply it -> (map changed, points received, new points)."""
+        raw = parse_positions(self.client.send("get_curpos", [], timeout=2.0, retries=0))
+        if not raw:
+            return False, False, []
+        changed = self.map.add_positions(raw)
+        return changed, True, list(self.map.last_new)
+
+    async def _position_loop(self) -> None:
+        """Record the trail with few gaps while cleaning, paused and returning."""
+        paused_polls = 0
+        while True:
+            props = self._state.props
+            rs = props.get("run_state")
+            if rs not in POSITION_RUN_STATES or is_remote(props) or time.monotonic() < self._remote_until:
+                return
+            try:
+                changed, got, _new = await self.hass.async_add_executor_job(self._read_positions)
+            except MiioError as err:
+                _LOGGER.debug("get_curpos: %s", err)
+                changed, got = False, False
+            if got and self._state.run_state == 2 and not self.measuring and not self.position_valid:
+                # paused by hand: the robot stands still, the last reported position is valid
+                pos = self.map.position[:2] if self.map.position else None
+                if pos and pos != self._consumed_pos:
+                    self.cal_position, self.position_valid = pos, True
+            if changed:
+                if self._learn_undock and len(self.map.trail):
+                    self.map.learn_dock(self.map.trail.last)
+                    self._learn_undock = False
+                self._state.position = self.map.position
+                self._map_changed()
+            if rs == 2:
+                paused_polls += 1
+                interval = POSITION_INTERVAL if paused_polls < 4 and not self.position_valid else POSITION_INTERVAL_PAUSED
+            else:
+                paused_polls = 0
+                interval = POSITION_INTERVAL
+            await asyncio.sleep(interval)
+
+    # -- Map: background and calibration -------------------------------------------------
+    @property
+    def _map_dir(self) -> Path:
+        return Path(self.hass.config.path(".storage", DOMAIN, self.config_entry.entry_id))
+
+    def _load_background_file(self, meta: dict):
+        """Executor: load the original and recompute the crop (calibration is stored in original pixels)."""
+        data = (self._map_dir / meta.get("file", BACKGROUND_FILE)).read_bytes()
+        img = load_background(data)
+        hide = meta.get("hide_grey", True)  # default since 0.3.3, also for images uploaded earlier
+        view, box, _keep = prepare_view(img, hide)
+        meta.update(crop=list(box), hide_grey=hide)
+        return view, segment_rooms(view)
+
+    def _prepare_background(self, data: bytes, hide_grey: bool) -> tuple[object, dict]:
+        """Executor: validate, find the map area, store the original as PNG."""
+        if len(data) > MAX_UPLOAD_BYTES:
+            raise ValueError("too_large")
+        img = load_background(data)
+        view, box, _keep = prepare_view(img, hide_grey)
+        folder = self._map_dir
+        folder.mkdir(parents=True, exist_ok=True)
+        buf = io.BytesIO()
+        img.save(buf, "PNG")
+        (folder / BACKGROUND_FILE).write_bytes(buf.getvalue())
+        meta = {"file": BACKGROUND_FILE, "sha": hashlib.sha1(data).hexdigest()[:12],
+                "size": list(img.size), "crop": list(box), "hide_grey": hide_grey}
+        return view, meta, segment_rooms(view)
+
+    async def async_set_background(self, data: bytes | None, keep_calibration: bool = True,
+                                   hide_grey: bool = True) -> None:
+        """Apply a screenshot from the app (None = remove). Raises ValueError(reason)."""
+        if data is None:
+            await self.hass.async_add_executor_job(shutil.rmtree, self._map_dir, True)
+            self.map.set_background(None, None, keep_calibration=False)
+        else:
+            img, meta, regions = await self.hass.async_add_executor_job(self._prepare_background, data, hide_grey)
+            self.map.set_background(img, meta, keep_calibration, regions)
+        self._map_changed(save_delay=1)
+
+    async def async_set_hide_grey(self, hide_grey: bool) -> None:
+        """Show/hide grey areas; the crop changes, the calibration stays."""
+        meta = dict(self.map.background_meta or {})
+        if not meta:
+            return
+        meta["hide_grey"] = hide_grey
+        img, regions = await self.hass.async_add_executor_job(self._load_background_file, meta)
+        self.map.set_background(img, meta, keep_calibration=True, regions=regions)
+        self._map_changed(save_delay=1)
+
+    async def async_remove_map_files(self) -> None:
+        await self.hass.async_add_executor_job(shutil.rmtree, self._map_dir, True)
+
+    async def async_measure_position(self) -> tuple[float, float]:
+        """Determine the robot's position for calibration.
+
+        Positions are only reported while really cleaning: start briefly, pause after the first point.
+        The robot turns on the spot (self-check) and stays in place.
+        Calling again always measures again (e.g. if the robot moved during the measurement).
+        """
+        if self.measuring:
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="measure_running")
+        self.measuring = True
+        self.position_valid = False
+        self.async_update_listeners()
+        try:
+            return await self._measure()
+        finally:
+            self.measuring = False
+            self.async_update_listeners()
+            self._map_changed(save_delay=2)
+
+    async def _measure(self) -> tuple[float, float]:
+        self._cancel_auto_return()
+        if self._remote_task and not self._remote_task.done():
+            self._remote_beat = 0.0
+            await self._remote_task
+        rs, mode = await self.hass.async_add_executor_job(
+            lambda: self.client.send("get_prop", ["run_state", "mode"], timeout=COMMAND_TIMEOUT, retries=1))
+        if rs in (2, *CLEANING_RUN_STATES):
+            # end remote control, pause or cleaning: a start from pause would only resume and
+            # let the robot drive on; from idle it turns on the spot instead
+            await self._send(*CMD_EXIT_REMOTE)
+            await asyncio.sleep(2)
+        self._remote_until = 0.0
+        self._check_mop_ready()
+        self.map.start_session()  # every measurement gets its own trail
+        await self._send(*cmd_start({**self.props, "mode": 0}))
+        t0 = time.monotonic()
+        deadline = t0 + MEASURE_TIMEOUT
+        started = cleaning = False
+        cleaning_since = 0.0
+        fresh: list[tuple[float, float]] = []  # points newly reported since the start
+        spot: tuple[float, float] | None = None
+        while time.monotonic() < deadline:
+            await asyncio.sleep(0.5 if cleaning else 1)  # fast once cleaning has started, so the robot hardly drives away
+            try:
+                rs, err, mode = await self.hass.async_add_executor_job(
+                    lambda: self.client.send("get_prop", ["run_state", "err_state", "mode"], timeout=2.0, retries=1))
+                started = started or rs in CLEANING_RUN_STATES
+                if not started and time.monotonic() - t0 > START_VERIFY_SECONDS + 4:
+                    # silently rejected (happens) -> do not wait 75 s
+                    raise HomeAssistantError(translation_domain=DOMAIN, translation_key="start_not_accepted")
+                if is_error(err):
+                    raise HomeAssistantError(translation_domain=DOMAIN, translation_key="start_failed_error",
+                                             translation_placeholders={"error": error_key(err), "code": str(err)})
+                if rs in CLEANING_RUN_STATES and err != 2110:
+                    if not cleaning:
+                        cleaning, cleaning_since = True, time.monotonic()
+                    _changed, _got, new = await self.hass.async_add_executor_job(self._read_positions)
+                    fresh.extend(new)
+                    # after the start the robot often reports (0, 0) once before its real position.
+                    # only the turn on the spot is valid: 3 new points close together.
+                    spot = spin_spot(fresh)
+                    if spot:
+                        break
+                    if (time.monotonic() - cleaning_since > 12 and len(fresh) >= 2
+                            and math.dist(fresh[-1], fresh[-2]) < 0.5):
+                        spot = fresh[-1]  # no turn detected: last connected point
+                        break
+            except MiioError as err:
+                _LOGGER.debug("Measure position: %s", err)
+        await self._send(*cmd_pause({"mode": 0}))
+        if spot is None:
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="position_timeout")
+        # keep reading after the pause: if the robot drove on a bit before stopping, the last point counts
+        for _ in range(3):
+            await asyncio.sleep(1)
+            try:
+                _changed, again, new = await self.hass.async_add_executor_job(self._read_positions)
+            except MiioError:
+                continue
+            for p in new:
+                if math.dist(p, spot) <= 0.5:  # drive out of the turn, no jumps
+                    spot = p
+            if again:
+                break
+        self._state.props["run_state"] = 2
+        self.cal_position = spot
+        self.position_valid = True
+        self._consumed_pos = None
+        self._state.position = self.map.position
+        self._refresh_soon()
+        _LOGGER.debug("Position determined from %s new point(s)", len(fresh))
+        return spot
+
+    @property
+    def current_room(self) -> tuple[int, str] | None:
+        """(Room ID, name) at the robot's position, if the map is calibrated and the room is assigned."""
+        pos = self.map.position
+        if not pos or self.docked:
+            return None
+        rid = self.map.room_at(pos[0], pos[1])
+        if rid is None:
+            return None
+        return rid, self._state.rooms.get(rid, str(rid))
+
+    async def async_map_room(self, x: float, y: float, room: str | int | None) -> None:
+        """Assign the room region at (x, y) in the map image to a room; empty room = remove the assignment."""
+        if self.map.background is None:
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="no_background")
+        rid: int | None = None
+        if room not in (None, ""):
+            known = self._state.rooms
+            key = str(room).strip()
+            by_name = {name.casefold(): i for i, name in known.items()}
+            if key.isdigit() and int(key) in known:
+                rid = int(key)
+            elif key.casefold() in by_name:
+                rid = by_name[key.casefold()]
+            else:
+                raise ServiceValidationError(
+                    translation_domain=DOMAIN, translation_key="unknown_room",
+                    translation_placeholders={"room": key})
+        try:
+            self.map.assign_room(float(x), float(y), rid)
+        except ValueError as err:
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key=str(err)) from err
+        self._map_changed(save_delay=2)
+        self.async_update_listeners()
+
+    def _release_if_current(self, point) -> None:
+        """The removed point was the robot's current position: the spot can be tapped again without a new measurement."""
+        if point and self._state.run_state == 2 and self._consumed_pos == (point.x, point.y):
+            self.cal_position, self.position_valid, self._consumed_pos = self._consumed_pos, True, None
+
+    async def async_calibrate(self, action: str, x: float | None = None, y: float | None = None,
+                              index: int | None = None) -> None:
+        if action in ("add_point", "set_dock") and (x is None or y is None):
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="xy_required")
+        if self.map.background is None:
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="no_background")
+        if action == "add_point":
+            if not self.position_valid or self.cal_position is None:
+                raise ServiceValidationError(translation_domain=DOMAIN, translation_key="position_unknown")
+            pos = self.cal_position
+            try:
+                self.map.add_cal_point(pos[0], pos[1], float(x), float(y))
+            except ValueError as err:
+                raise ServiceValidationError(translation_domain=DOMAIN, translation_key=str(err)) from err
+            # position is used up: move the robot elsewhere and measure again for the next point
+            self._consumed_pos = pos
+            self.position_valid = False
+        elif action == "undo":
+            last = self.map.cal_points[-1] if self.map.cal_points else None
+            self.map.undo_cal_point()
+            self._release_if_current(last)
+        elif action == "remove_point":
+            if index is None or not 1 <= index <= len(self.map.cal_points):
+                raise ServiceValidationError(translation_domain=DOMAIN, translation_key="index_required")
+            removed = self.map.remove_cal_point(index - 1)
+            self._release_if_current(removed)
+        elif action == "redo":
+            p = self.map.redo_cal_point()
+            if p and self._consumed_pos is None and self.cal_position == (p.x, p.y):
+                self._consumed_pos = self.cal_position  # a restored point uses the position again
+                self.position_valid = False
+        elif action == "reset":
+            self.map.reset_calibration()
+        elif action == "set_dock":
+            self.map.set_dock_px(float(x), float(y))
+        elif action == "clear_dock":
+            self.map.set_dock_px(None, None)
+        self._map_changed(save_delay=2)
+        self.async_update_listeners()
+
+    # -- Commands -------------------------------------------------------------------
+    @callback
+    def _refresh_soon(self, delay: float = 1.5) -> None:
+        """Wait briefly after a command (the robot applies the state with a delay), then poll again."""
+
+        async def _later() -> None:
+            await asyncio.sleep(delay)
+            await self.async_refresh()
+
+        self.config_entry.async_create_background_task(self.hass, _later(), f"{DOMAIN}_refresh")
+
+    @property
+    def props(self) -> dict:
+        return self._state.props
+
+    async def _send(self, method: str, params: list):
+        try:
+            return await self.hass.async_add_executor_job(
+                lambda: self.client.send(method, params, timeout=COMMAND_TIMEOUT, retries=1))
+        except MiioDeviceError as err:
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="command_rejected",
+                                     translation_placeholders={"command": method, "error": str(err.error)}) from err
+        except MiioError as err:
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="no_response",
+                                     translation_placeholders={"command": method}) from err
+
+    async def async_command(self, method: str, params: list, refresh: bool = True,
+                            optimistic: tuple[str, object] | None = None) -> None:
+        await self._send(method, params)
+        if optimistic:
+            # apply the value immediately (UI, checks before starting); the poll confirms it
+            self._state.props[optimistic[0]] = optimistic[1]
+            self.async_update_listeners()
+        if refresh:
+            self._refresh_soon()
+
+    def _check_mop_ready(self) -> None:
+        props = self.props
+        if props.get("is_mop") in (1, 2):
+            if props.get("box_type") not in WATER_BINS:
+                raise ServiceValidationError(translation_domain=DOMAIN, translation_key="water_tank_missing")
+            if props.get("mop_type") != 1:
+                raise ServiceValidationError(translation_domain=DOMAIN, translation_key="mop_pad_missing")
+
+    async def async_start(self, room_ids: list[int] | None = None) -> None:
+        self._check_mop_ready()
+        self._cancel_auto_return()
+        if self.persisted.muted_by_us and self.persisted.voice_on:
+            await self._send("set_voice", [1, self.persisted.voice_volume])
+            self.persisted.muted_by_us = False
+            self._save()
+        method, params = cmd_clean_rooms(self.props, room_ids) if room_ids else cmd_start(self.props)
+        self._start_rooms = (time.monotonic(), list(room_ids or []))
+        await self._send(method, params)
+        await self._verify_started()
+        self._refresh_soon()
+
+    async def _verify_started(self) -> None:
+        """The robot confirms every command with 'ok' but sometimes silently rejects the start."""
+        for _ in range(START_VERIFY_SECONDS):
+            await asyncio.sleep(1)
+            try:
+                rs, err = await self.hass.async_add_executor_job(
+                    lambda: self.client.send("get_prop", ["run_state", "err_state"]))
+            except MiioError:
+                continue
+            if rs in CLEANING_RUN_STATES:
+                return
+            if is_error(err):
+                raise HomeAssistantError(translation_domain=DOMAIN, translation_key="start_failed_error",
+                                         translation_placeholders={"error": error_key(err), "code": str(err)})
+        raise HomeAssistantError(translation_domain=DOMAIN, translation_key="start_not_accepted")
+
+    async def async_pause(self) -> None:
+        await self.async_command(*cmd_pause(self.props))
+
+    async def async_stop(self) -> None:
+        await self.async_command(*cmd_stop(self.props))
+
+    async def async_return_home(self) -> None:
+        self._cancel_auto_return()
+        await self.async_command(*CMD_HOME)
+
+    async def async_locate(self) -> None:
+        await self.async_command(*CMD_LOCATE, refresh=False)
+
+    async def async_set_fan_speed(self, key: str) -> None:
+        value = {v: k for k, v in FAN_SPEED.items()}[key]
+        await self.async_command("set_suction", [value], optimistic=("suction_grade", value))
+
+    async def async_set_water_grade(self, key: str) -> None:
+        value = {v: k for k, v in WATER_GRADE.items()}[key]
+        await self.async_command("set_suction", [value], optimistic=("water_grade", value))
+
+    async def async_set_clean_mode(self, key: str) -> None:
+        value = {v: k for k, v in CLEAN_MODE.items()}[key]
+        if value in (1, 2) and self.props.get("box_type") not in WATER_BINS:
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="water_tank_missing")
+        await self.async_command("set_mop", [value], optimistic=("is_mop", value))
+
+    async def async_set_repeat(self, on: bool) -> None:
+        await self.async_command("set_repeat", [1 if on else 0], optimistic=("repeat_state", 1 if on else 0))
+
+    async def async_set_dnd(self, on: bool) -> None:
+        d = self._state.dnd
+        if not (isinstance(d, list) and len(d) == 5):
+            # never invent times: only switch the robot's own do-not-disturb period on or off
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="dnd_unknown")
+        params = [1 if on else 0, d[1], d[2], d[3], d[4]]
+        await self._send("set_notdisturb", params)
+        self._state.dnd = params
+        self.async_update_listeners()
+
+    async def async_set_voice(self, on: bool) -> None:
+        p = self.persisted
+        if on:
+            stay_muted = p.mute_in_dock and self._state.run_state == 5
+            if not stay_muted:
+                await self._send("set_voice", [1, p.voice_volume])
+            p.voice_on, p.muted_by_us = True, stay_muted
+        else:
+            await self._send("set_voice", [0, p.voice_volume])
+            p.voice_on, p.muted_by_us = False, False
+        self._save()
+        self._refresh_soon()
+
+    async def async_set_volume(self, volume: int) -> None:
+        p = self.persisted
+        p.voice_volume = volume
+        if p.voice_on and not p.muted_by_us:
+            await self._send("set_voice", [1, volume])
+        self._save()
+        self._refresh_soon()
+
+    async def async_set_mute_in_dock(self, on: bool) -> None:
+        self.persisted.mute_in_dock = on
+        self._save()
+        self._auto_voice(self.props)
+        self.async_update_listeners()
+
+    async def async_fetch_rooms(self) -> None:
+        """Read the room list again right away (for the area mapping)."""
+        try:
+            rooms, map_id = parse_rooms(await self.hass.async_add_executor_job(
+                lambda: self.client.send("get_ordertime", [], timeout=COMMAND_TIMEOUT, retries=1)))
+        except MiioError as err:
+            _LOGGER.debug("get_ordertime failed: %s", err)
+            return
+        if rooms:
+            self._state.rooms, self._state.map_id = rooms, map_id
+            self._last_rooms = time.monotonic()
+            self.async_update_listeners()
+
+    async def async_bin_emptied(self) -> None:
+        if self.tracker.bin_emptied():
+            self._save()
+        self.async_update_listeners()
+
+    # -- Remote control ---------------------------------------------------------------
+    async def async_remote(self, direction: str) -> None:
+        now = time.monotonic()
+        if direction in DIRECTIONS:
+            self._cancel_auto_return()
+            self._remote_dir = DIRECTIONS[direction]
+            self._remote_beat = now
+            self._remote_until = now + 3
+            if self._remote_task is None or self._remote_task.done():
+                self._remote_task = self.config_entry.async_create_background_task(
+                    self.hass, self._remote_loop(), f"{DOMAIN}_remote")
+            return
+        # stop / exit
+        self._remote_beat = 0.0
+        if self._remote_task and not self._remote_task.done():
+            await self._remote_task
+        else:
+            await self._send("set_direction", [DIRECTION_STOP])
+        if direction == "stop" and time.monotonic() - self._remote_beat < REMOTE_HEARTBEAT:
+            # a new direction arrived while stopping (joystick moved out of the dead zone)
+            self._remote_task = self.config_entry.async_create_background_task(
+                self.hass, self._remote_loop(), f"{DOMAIN}_remote")
+            return
+        if direction == "exit":
+            await self._send(*CMD_EXIT_REMOTE)
+            self._schedule_auto_return()
+        self._remote_until = 0.0
+        self._refresh_soon()
+
+    async def _remote_loop(self) -> None:
+        try:
+            while time.monotonic() - self._remote_beat < REMOTE_HEARTBEAT:
+                t0 = time.monotonic()
+                self._remote_until = t0 + 3
+                try:
+                    await self.hass.async_add_executor_job(
+                        lambda: self.client.send("set_direction", [self._remote_dir], timeout=1.0, retries=0))
+                except MiioError as err:
+                    _LOGGER.debug("set_direction: %s", err)
+                await asyncio.sleep(max(0.0, REMOTE_INTERVAL - (time.monotonic() - t0)))
+        finally:
+            try:
+                await self.hass.async_add_executor_job(
+                    lambda: self.client.send("set_direction", [DIRECTION_STOP], timeout=2.0, retries=1))
+            except MiioError as err:
+                _LOGGER.warning("Remote control stop not confirmed: %s", err)
+            self._schedule_auto_return()
+
+    # -- Automatic return after remote control --------------------------------
+    @callback
+    def _cancel_auto_return(self) -> None:
+        if self._return_cancel:
+            self._return_cancel()
+            self._return_cancel = None
+        if self.auto_return_at is not None:
+            self.auto_return_at = None
+            self.async_update_listeners()
+
+    @callback
+    def _schedule_auto_return(self) -> None:
+        """Delay from the last joystick movement; every new movement restarts it."""
+        if not self.remote_auto_return:
+            return
+        if self._return_cancel:
+            self._return_cancel()
+        self._return_cancel = async_call_later(self.hass, self.remote_return_delay, self._auto_return_due)
+        self.auto_return_at = dt_util.now() + timedelta(seconds=self.remote_return_delay)
+        self.async_update_listeners()
+
+    @callback
+    def _auto_return_due(self, _now) -> None:
+        self._return_cancel = None
+        self.auto_return_at = None
+        self.config_entry.async_create_background_task(self.hass, self._auto_return(), f"{DOMAIN}_auto_return")
+
+    async def _auto_return(self) -> None:
+        try:
+            rs, mode = await self.hass.async_add_executor_job(
+                lambda: self.client.send("get_prop", ["run_state", "mode"]))
+        except MiioError as err:
+            _LOGGER.warning("Automatic return: could not read the state: %s", err)
+            return
+        remote = is_remote({"run_state": rs, "mode": mode})
+        # only send it back if it is standing around after remote control (not cleaning, not docked)
+        if remote or rs in (0, 1):
+            _LOGGER.info("Remote control unused for %s s, robot returns to the dock", self.remote_return_delay)
+            try:
+                await self._send(*CMD_HOME)
+            except HomeAssistantError as err:
+                _LOGGER.warning("Automatic return failed: %s", err)
+            self._refresh_soon()
+        else:
+            self.async_update_listeners()

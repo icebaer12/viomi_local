@@ -1,0 +1,536 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Viomi-Saugroboter (lokal)",
+        "description": "Mi Robot Vacuum-Mop P (STYTJ02YM, viomi.vacuum.v8) direkt im WLAN verbinden, ohne Cloud.",
+        "data": {
+          "name": "Name",
+          "host": "IP-Adresse",
+          "token": "Token"
+        },
+        "data_description": {
+          "host": "IP-Adresse des Roboters; am besten im Router fest vergeben",
+          "token": "32 Hex-Zeichen (0-9, a-f)"
+        }
+      },
+      "reconfigure": {
+        "title": "{name} neu konfigurieren",
+        "description": "Aktuelle IP-Adresse: {host}. Neue IP eintragen; den Token nur ausfüllen, wenn er sich geändert hat (z. B. nach neuem Koppeln mit der App).",
+        "data": {
+          "host": "IP-Adresse",
+          "token": "Token (optional)"
+        },
+        "data_description": {
+          "host": "Am besten im Router fest vergeben",
+          "token": "Leer lassen = bisherigen Token behalten"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Keine Antwort vom Roboter. IP-Adresse und Netz prüfen.",
+      "invalid_token": "Der Roboter antwortet, lehnt den Token aber ab.",
+      "invalid_token_format": "Der Token muss aus 32 Hex-Zeichen (0-9, a-f) bestehen.",
+      "unsupported_model": "Nicht unterstütztes Modell (erwartet: viomi.vacuum.v8).",
+      "unknown": "Unerwarteter Fehler, siehe Protokoll."
+    },
+    "abort": {
+      "already_configured": "Dieser Roboter ist bereits eingerichtet; IP und Token wurden aktualisiert.",
+      "reconfigure_successful": "Gespeichert. Die Integration verbindet sich mit der neuen Adresse.",
+      "wrong_device": "Unter dieser Adresse antwortet ein anderer Roboter als der eingerichtete.",
+      "cannot_connect": "Keine Antwort vom Roboter.",
+      "not_supported": "Kein eingerichteter Viomi-Roboter."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Optionen",
+        "menu_options": {
+          "settings": "Einstellungen",
+          "map": "Kartenbild (Screenshot aus der App)"
+        }
+      },
+      "settings": {
+        "title": "Einstellungen",
+        "data": {
+          "scan_interval_active": "Abfrage unterwegs",
+          "scan_interval_docked": "Abfrage im Dock/Leerlauf",
+          "min_cleaning_minutes": "Mindestdauer einer Reinigung",
+          "bin_threshold_m2": "Staubbehälter leeren ab (Staubbehälter)",
+          "life_main_brush": "Empfohlene Laufzeit Hauptbürste",
+          "life_side_brush": "Empfohlene Laufzeit Seitenbürste",
+          "life_filter": "Empfohlene Laufzeit Filter",
+          "life_mop": "Empfohlene Laufzeit Wischpad",
+          "remote_auto_return": "Nach der Fernsteuerung automatisch zum Dock",
+          "remote_return_delay": "Wartezeit bis zur Rückkehr",
+          "mute_in_dock_delay": "Stumm im Dock: Verzögerung",
+          "dock_charge_watch": "Ladeüberwachung im Dock",
+          "bin_threshold_combo_m2": "Staubbehälter leeren ab (Kombibehälter)"
+        },
+        "data_description": {
+          "scan_interval_active": "Zustand während Reinigen, Pause, Rückfahrt und Fernsteuerung. Die Position für die Karte fragt die Integration unabhängig davon alle 1,5 s ab.",
+          "scan_interval_docked": "Bestimmt, wie schnell ein Start aus der App erkannt wird. Solange seit der letzten Leerung gereinigt wurde, fragt die Integration im Dock alle 5 s ab, um die Entnahme des Behälters zu erkennen.",
+          "min_cleaning_minutes": "Kürzere Vorgänge (z. B. Neupositionieren im Dock) zählen nicht als Reinigung.",
+          "bin_threshold_m2": "Gilt mit eingesetztem Staubbehälter: „Staubbehälter leeren“ geht an, sobald seit der letzten Leerung so viel Fläche gereinigt wurde.",
+          "remote_auto_return": "Fährt zum Dock, wenn der Joystick so lange nicht benutzt wurde. Startest du vorher eine Reinigung oder schickst ihn selbst zum Dock, entfällt die Rückkehr.",
+          "remote_return_delay": "Zählt ab der letzten Joystick-Bewegung; jede neue Bewegung startet sie neu.",
+          "mute_in_dock_delay": "Wartezeit nach dem Andocken, bevor „Stumm im Dock“ die Sprachausgabe abschaltet. So kommt die Ansage beim Andocken (z. B. „Laden beginnt“) noch, alle späteren nicht mehr. 0 = sofort.",
+          "bin_threshold_combo_m2": "Gilt mit eingesetztem Kombibehälter, dessen Staubraum wegen des Wassertanks etwa halb so groß ist. Mit reinem Wassertank zählt keine Fläche.",
+          "dock_charge_watch": "Meldet über den Binärsensor „Lädt nicht im Dock“, wenn der Roboter länger als 10 min im Dock steht und der Akku unter 95 % nicht geladen wird oder sinkt (z. B. verschmutzte oder verrutschte Ladekontakte). Aus = Sensor wird entfernt."
+        }
+      },
+      "map": {
+        "title": "Kartenbild",
+        "description": "{status}\n\nSo geht's: In der Xiaomi-Home- bzw. Mi-Home-App die Karte im **Bereichseditor** öffnen (dort ohne Roboter, Dock und Sperrzonen) und einen Screenshot machen. Den Screenshot hier hochladen; der Kartenbereich wird automatisch ausgeschnitten. Danach in der Viomi-Karte unter **Karte → Kalibrieren** 2–4 Punkte festlegen.",
+        "data": {
+          "background": "Screenshot der Karte",
+          "hide_grey": "Graue Bereiche ausblenden",
+          "keep_calibration": "Kalibrierung behalten",
+          "remove_background": "Kartenbild entfernen"
+        },
+        "data_description": {
+          "background": "PNG, JPG oder WebP, z. B. direkt vom Handy.",
+          "hide_grey": "Blendet aus, was die App grau zeichnet und nicht zu einem Raum gehört (z. B. Laserstrahlen durch Fenster und Türen), und schneidet enger auf die Räume zu. Die Kalibrierung bleibt gültig.",
+          "keep_calibration": "Nur sinnvoll, wenn der neue Screenshot dieselbe Ansicht zeigt (gleiches Handy, gleiche Kartenposition). Sonst ausschalten und neu kalibrieren.",
+          "remove_background": "Entfernt Bild und Kalibrierung. Die Karte zeigt dann wieder nur die gelernten Fahrspuren."
+        }
+      }
+    },
+    "error": {
+      "invalid_image": "Die Datei ist kein lesbares Bild.",
+      "too_large": "Das Bild ist zu groß (höchstens 25 MB und 8000 Pixel).",
+      "no_map_area": "Im Bild wurde keine Karte gefunden. Bitte einen Screenshot aus dem Bereichseditor der App verwenden.",
+      "no_file": "Bitte ein Bild auswählen.",
+      "unknown": "Unerwarteter Fehler, siehe Protokoll."
+    },
+    "abort": {
+      "background_saved": "Kartenbild übernommen. Falls noch nicht geschehen: in der Viomi-Karte unter Karte → Kalibrieren 2–4 Punkte festlegen.",
+      "background_removed": "Kartenbild entfernt.",
+      "not_loaded": "Die Integration ist gerade nicht geladen (Roboter nicht erreichbar?). Bitte später erneut versuchen."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "battery": {
+        "name": "Akku"
+      },
+      "status": {
+        "name": "Betriebsstatus",
+        "state": {
+          "docked_charging": "Im Dock, lädt",
+          "docked_full": "Im Dock, voll geladen",
+          "docked": "Im Dock",
+          "cleaning": "Reinigt",
+          "self_check": "Selbsttest",
+          "returning": "Fährt zurück",
+          "paused": "Pausiert",
+          "idle": "Bereit",
+          "remote_control": "Fernsteuerung",
+          "error": "Fehler",
+          "unknown": "Unbekannt"
+        }
+      },
+      "cleaned_area": {
+        "name": "Reinigungsfläche"
+      },
+      "cleaning_time": {
+        "name": "Reinigungsdauer"
+      },
+      "cleanings_today": {
+        "name": "Reinigungen heute"
+      },
+      "area_since_emptied": {
+        "name": "Staubbehälter: Fläche seit Leerung",
+        "state_attributes": {
+          "threshold_m2": {
+            "name": "Schwelle (eingesetzter Behälter)"
+          },
+          "until_last_cleaning_m2": {
+            "name": "Bis zur letzten abgeschlossenen Reinigung"
+          },
+          "threshold_dust_bin_m2": {
+            "name": "Schwelle Staubbehälter"
+          },
+          "threshold_combo_bin_m2": {
+            "name": "Schwelle Kombibehälter"
+          }
+        }
+      },
+      "error": {
+        "name": "Fehler",
+        "state": {
+          "none": "Kein Fehler",
+          "unknown_error": "Unbekannter Fehler",
+          "radar_timeout": "Laserradar reagiert nicht",
+          "wheels_stuck": "Räder blockiert",
+          "low_battery": "Akku schwach",
+          "dust_bin_missing": "Staubbehälter fehlt",
+          "uneven_ground": "Unebener Boden",
+          "cliff_sensor_error": "Absturzsensor gestört",
+          "collision_sensor_error": "Kollisionssensor gestört",
+          "could_not_return_to_dock": "Dock nicht erreicht",
+          "could_not_navigate": "Navigation fehlgeschlagen",
+          "vacuum_stuck": "Roboter steckt fest",
+          "charging_error": "Ladefehler",
+          "mop_temperature_error": "Wischmodul: Temperaturfehler",
+          "water_tank_missing": "Wassertank fehlt",
+          "mop_missing": "Wischpad fehlt",
+          "insufficient_water": "Zu wenig Wasser im Tank",
+          "remove_mop": "Wischpad entfernen",
+          "mop_and_water_tank_missing": "Wischpad und Wassertank fehlen"
+        }
+      },
+      "bin_type": {
+        "name": "Eingesetzter Behälter",
+        "state": {
+          "no_bin": "Keiner",
+          "vacuum": "Staubbehälter",
+          "water": "Wassertank",
+          "vacuum_and_water": "Kombibehälter"
+        }
+      },
+      "main_brush_wear": {
+        "name": "Verschleiß Hauptbürste"
+      },
+      "main_brush_hours": {
+        "name": "Betriebsstunden Hauptbürste"
+      },
+      "side_brush_wear": {
+        "name": "Verschleiß Seitenbürste"
+      },
+      "side_brush_hours": {
+        "name": "Betriebsstunden Seitenbürste"
+      },
+      "filter_wear": {
+        "name": "Verschleiß Filter"
+      },
+      "filter_hours": {
+        "name": "Betriebsstunden Filter"
+      },
+      "mop_wear": {
+        "name": "Verschleiß Wischpad"
+      },
+      "mop_hours": {
+        "name": "Betriebsstunden Wischpad"
+      },
+      "voice_status": {
+        "name": "Sprachausgabe aktuell",
+        "state": {
+          "on": "An",
+          "off": "Aus",
+          "muted_in_dock": "Stumm im Dock"
+        },
+        "state_attributes": {
+          "volume": {
+            "name": "Lautstärke"
+          }
+        }
+      },
+      "current_room": {
+        "name": "Aktueller Raum"
+      }
+    },
+    "binary_sensor": {
+      "charging": {
+        "name": "Akku lädt"
+      },
+      "bin_full": {
+        "name": "Staubbehälter leeren"
+      },
+      "mop_attached": {
+        "name": "Wischpad eingelegt"
+      },
+      "mop_remove": {
+        "name": "Wassertank und Wischpad entnehmen"
+      },
+      "dock_not_charging": {
+        "name": "Lädt nicht im Dock",
+        "state_attributes": {
+          "reason": {
+            "name": "Grund",
+            "state": {
+              "battery_dropping": "Akku sinkt im Dock",
+              "not_charging": "Lädt nicht"
+            }
+          },
+          "battery_at_dock": {
+            "name": "Akku beim Andocken"
+          },
+          "battery_max": {
+            "name": "Höchster Akkustand im Dock"
+          }
+        }
+      }
+    },
+    "select": {
+      "clean_mode": {
+        "name": "Reinigungsmodus",
+        "state": {
+          "vacuum": "Saugen",
+          "vacuum_and_mop": "Saugen und Wischen",
+          "mop": "Wischen"
+        }
+      },
+      "fan_speed": {
+        "name": "Saugstufe",
+        "state": {
+          "silent": "Leise",
+          "standard": "Standard",
+          "medium": "Mittel",
+          "turbo": "Turbo"
+        }
+      },
+      "water_grade": {
+        "name": "Wassermenge",
+        "state": {
+          "low": "Niedrig",
+          "medium": "Mittel",
+          "high": "Hoch"
+        }
+      }
+    },
+    "switch": {
+      "repeat_cleaning": {
+        "name": "Zweitreinigung"
+      },
+      "do_not_disturb": {
+        "name": "Nicht stören"
+      },
+      "voice": {
+        "name": "Sprachausgabe"
+      },
+      "mute_in_dock": {
+        "name": "Stumm im Dock"
+      }
+    },
+    "number": {
+      "voice_volume": {
+        "name": "Sprachlautstärke"
+      }
+    },
+    "button": {
+      "locate": {
+        "name": "Orten"
+      },
+      "bin_emptied": {
+        "name": "Entleerung bestätigen"
+      },
+      "clean_room": {
+        "name": "Raum reinigen: {room}"
+      }
+    },
+    "event": {
+      "cleaning_finished": {
+        "name": "Reinigung beendet",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "cleaning_finished": "Reinigung beendet"
+            }
+          }
+        }
+      }
+    },
+    "vacuum": {
+      "vacuum": {
+        "state_attributes": {
+          "fan_speed": {
+            "state": {
+              "silent": "Leise",
+              "standard": "Standard",
+              "medium": "Mittel",
+              "turbo": "Turbo"
+            }
+          },
+          "status": {
+            "name": "Status",
+            "state": {
+              "docked_charging": "Im Dock, lädt",
+              "docked_full": "Im Dock, voll geladen",
+              "docked": "Im Dock",
+              "cleaning": "Reinigt",
+              "self_check": "Selbsttest",
+              "returning": "Fährt zurück",
+              "paused": "Pausiert",
+              "idle": "Bereit",
+              "remote_control": "Fernsteuerung",
+              "error": "Fehler",
+              "unknown": "Unbekannt"
+            }
+          },
+          "connection_outages_today": {
+            "name": "Verbindungsaussetzer heute"
+          }
+        }
+      }
+    },
+    "image": {
+      "map": {
+        "name": "Karte"
+      }
+    }
+  },
+  "services": {
+    "clean_rooms": {
+      "name": "Räume reinigen",
+      "description": "Reinigt Räume des Roboters per Name oder Raum-ID. Für die Auswahl per Dropdown die Aktion „Bereich reinigen“ (vacuum.clean_area) verwenden.",
+      "fields": {
+        "rooms": {
+          "name": "Räume",
+          "description": "Raumnamen wie in der App oder Raum-IDs."
+        }
+      }
+    },
+    "remote_control": {
+      "name": "Fernsteuerung",
+      "description": "Fährt manuell. Eine Richtung muss mindestens alle 0,5 s erneut gesendet werden, sonst stoppt der Roboter. „Beenden“ verlässt die Fernsteuerung.",
+      "fields": {
+        "direction": {
+          "name": "Richtung",
+          "description": "Fahrbefehl"
+        }
+      }
+    },
+    "measure_position": {
+      "name": "Position bestimmen",
+      "description": "Für die Kartenkalibrierung: Der Roboter startet kurz eine Reinigung, dreht sich auf der Stelle und pausiert, sobald er seine Position meldet. Fernsteuerung wird dafür beendet."
+    },
+    "calibrate_map": {
+      "name": "Karte kalibrieren",
+      "description": "Punkte für die Zuordnung zwischen der Position des Roboters und dem Kartenbild verwalten.",
+      "fields": {
+        "action": {
+          "name": "Aktion",
+          "description": "Punkt hinzufügen setzt die bestimmte Position des Roboters an die angegebene Bildstelle."
+        },
+        "x": {
+          "name": "X",
+          "description": "Pixel im Kartenbild von links."
+        },
+        "y": {
+          "name": "Y",
+          "description": "Pixel im Kartenbild von oben."
+        },
+        "index": {
+          "name": "Nr.",
+          "description": "Nummer des Punkts für „Punkt entfernen“ (1 = erster)."
+        }
+      }
+    },
+    "map_room": {
+      "name": "Raumfläche zuordnen",
+      "description": "Ordnet die Farbfläche des Kartenbilds an der Stelle x/y einem Raum zu (Name oder ID). Ohne Raum wird die Zuordnung entfernt.",
+      "fields": {
+        "x": {
+          "name": "X",
+          "description": "Pixel im Kartenbild von links."
+        },
+        "y": {
+          "name": "Y",
+          "description": "Pixel im Kartenbild von oben."
+        },
+        "room": {
+          "name": "Raum",
+          "description": "Name oder ID des Raums; leer = Zuordnung entfernen."
+        }
+      }
+    }
+  },
+  "selector": {
+    "direction": {
+      "options": {
+        "forward": "Vorwärts",
+        "backward": "Rückwärts",
+        "left": "Links drehen",
+        "right": "Rechts drehen",
+        "stop": "Stopp",
+        "exit": "Beenden"
+      }
+    },
+    "cal_action": {
+      "options": {
+        "add_point": "Punkt hinzufügen",
+        "undo": "Letzten Punkt entfernen",
+        "redo": "Rückgängig gemachten Punkt wiederherstellen",
+        "remove_point": "Punkt Nr. entfernen",
+        "reset": "Alle Punkte entfernen (mit „Wiederholen“ zurückholbar)",
+        "set_dock": "Dock setzen",
+        "clear_dock": "Dock entfernen"
+      }
+    }
+  },
+  "exceptions": {
+    "command_rejected": {
+      "message": "Der Roboter hat {command} abgelehnt: {error}"
+    },
+    "no_response": {
+      "message": "Keine Antwort vom Roboter auf {command}."
+    },
+    "water_tank_missing": {
+      "message": "Für Wischen muss der Wassertank oder Kombibehälter eingesetzt sein."
+    },
+    "mop_pad_missing": {
+      "message": "Wischmodus gewählt, aber kein Wischpad eingelegt. Wischpad einlegen oder Reinigungsmodus auf „Saugen“ stellen."
+    },
+    "start_failed_error": {
+      "message": "Start fehlgeschlagen: {error} (Code {code})."
+    },
+    "start_not_accepted": {
+      "message": "Der Roboter hat den Start nicht angenommen."
+    },
+    "unknown_room": {
+      "message": "Unbekannter Raum „{room}“. Gültige Namen und IDs stehen im Attribut „rooms“ der Saugroboter-Entität."
+    },
+    "dnd_unknown": {
+      "message": "Die Nicht-stören-Zeiten des Roboters sind noch nicht bekannt. Bitte kurz warten oder die Zeiten einmal in der App setzen."
+    },
+    "not_reachable": {
+      "message": "Roboter nicht erreichbar. Hat sich seine IP-Adresse geändert? Integrationseintrag → ⋮ → Neu konfigurieren."
+    },
+    "measure_running": {
+      "message": "Die Position wird bereits bestimmt."
+    },
+    "position_timeout": {
+      "message": "Der Roboter hat keine Position gemeldet. Steht er frei (nicht im Dock eingeklemmt, kein Fehler)? Bitte erneut versuchen."
+    },
+    "position_unknown": {
+      "message": "Die aktuelle Position des Roboters ist nicht bekannt. Zuerst „Position bestimmen“ ausführen (der Roboter muss danach pausiert stehen bleiben)."
+    },
+    "no_background": {
+      "message": "Es ist noch kein Kartenbild hochgeladen (Integration → Konfigurieren → Kartenbild)."
+    },
+    "xy_required": {
+      "message": "Für diese Aktion werden x und y benötigt."
+    },
+    "too_close": {
+      "message": "Dieser Punkt liegt zu nah an einem vorhandenen (unter 50 cm). Den Roboter an eine andere Stelle bringen."
+    },
+    "too_many_points": {
+      "message": "Höchstens 8 Kalibrierpunkte. Erst einen Punkt entfernen."
+    },
+    "index_required": {
+      "message": "Bitte die Nummer des zu entfernenden Punkts angeben (index)."
+    },
+    "no_regions": {
+      "message": "Im Kartenbild wurden keine Raumfarben erkannt."
+    },
+    "no_region_here": {
+      "message": "An dieser Stelle liegt keine Raumfläche. Bitte mitten in einen Raum tippen."
+    }
+  },
+  "issues": {
+    "restart_required": {
+      "title": "Neustart erforderlich für Viomi Vacuum (Local) {installed}",
+      "fix_flow": {
+        "step": {
+          "confirm_restart": {
+            "title": "Home Assistant neu starten?",
+            "description": "Version {installed} der Integration wurde eingespielt, es läuft noch {running}. Erst nach einem Neustart von Home Assistant ist die neue Version aktiv.\n\nStarte neu, wenn gerade nichts Wichtiges läuft. Bis dahin arbeitet die Integration mit der alten Version weiter.",
+            "submit": "Neu starten"
+          }
+        }
+      }
+    }
+  }
+}

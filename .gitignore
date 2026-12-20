@@ -1,0 +1,21 @@
+__pycache__/
+*.pyc
+*.zip
+*.log
+*.db
+*.sqlite
+.storage/
+.ruff_cache/
+.pytest_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+.venv/
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+# local only, never commit
+privacy_denylist*.txt
+secrets.yaml
+.env

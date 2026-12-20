@@ -1,0 +1,536 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Viomi vacuum (local)",
+        "description": "Connect the Mi Robot Vacuum-Mop P (STYTJ02YM, viomi.vacuum.v8) over the local network, without cloud.",
+        "data": {
+          "name": "Name",
+          "host": "IP address",
+          "token": "Token"
+        },
+        "data_description": {
+          "host": "IP address of the robot; ideally reserved in your router",
+          "token": "32 hex characters (0-9, a-f)"
+        }
+      },
+      "reconfigure": {
+        "title": "Reconfigure {name}",
+        "description": "Current IP address: {host}. Enter the new IP; fill in the token only if it changed (e.g. after pairing again in the app).",
+        "data": {
+          "host": "IP address",
+          "token": "Token (optional)"
+        },
+        "data_description": {
+          "host": "Ideally reserved in your router",
+          "token": "Leave empty to keep the current token"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "No response from the robot. Check IP address and network.",
+      "invalid_token": "The robot responds but rejects the token.",
+      "invalid_token_format": "The token must be 32 hex characters (0-9, a-f).",
+      "unsupported_model": "Unsupported model (expected viomi.vacuum.v8).",
+      "unknown": "Unexpected error, see log."
+    },
+    "abort": {
+      "already_configured": "This robot is already configured; host and token were updated.",
+      "reconfigure_successful": "Saved. The integration reconnects using the new address.",
+      "wrong_device": "A different robot than the configured one answers at this address.",
+      "cannot_connect": "No response from the robot.",
+      "not_supported": "Not a configured Viomi robot."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Options",
+        "menu_options": {
+          "settings": "Settings",
+          "map": "Map image (screenshot from the app)"
+        }
+      },
+      "settings": {
+        "title": "Settings",
+        "data": {
+          "scan_interval_active": "Polling while active",
+          "scan_interval_docked": "Polling when docked/idle",
+          "min_cleaning_minutes": "Minimum cleaning duration",
+          "bin_threshold_m2": "Dust bin full from (dust bin)",
+          "life_main_brush": "Recommended lifetime main brush",
+          "life_side_brush": "Recommended lifetime side brush",
+          "life_filter": "Recommended lifetime filter",
+          "life_mop": "Recommended lifetime mop pad",
+          "remote_auto_return": "Return to dock after remote control",
+          "remote_return_delay": "Delay before returning",
+          "mute_in_dock_delay": "Mute when docked: delay",
+          "dock_charge_watch": "Charging watch in dock",
+          "bin_threshold_combo_m2": "Dust bin full from (combo bin)"
+        },
+        "data_description": {
+          "scan_interval_active": "State while cleaning, paused, returning and under remote control. The position for the map is polled separately every 1.5 s.",
+          "scan_interval_docked": "Determines how fast a start from the app is detected. While there is cleaned area since the last emptying, the integration polls every 5 s when docked to detect bin removal.",
+          "min_cleaning_minutes": "Shorter runs (e.g. repositioning on the dock) do not count as cleaning.",
+          "bin_threshold_m2": "Applies with the dust bin installed: 'Dust bin full' turns on once this much area was cleaned since the last emptying.",
+          "remote_auto_return": "Returns to the dock when the joystick has not been used for this long. Starting a cleaning or sending it home cancels the return.",
+          "remote_return_delay": "Counted from the last joystick movement; every new movement restarts it.",
+          "mute_in_dock_delay": "Time after docking before 'Voice: mute when docked' turns voice prompts off. The docking announcement (e.g. 'Charging started') still plays, later ones do not. 0 = immediately.",
+          "bin_threshold_combo_m2": "Applies with the combo bin installed, whose dust compartment is about half the size because of the water tank. With the water tank alone no area is counted.",
+          "dock_charge_watch": "Reports via the binary sensor 'Not charging in dock' when the robot has been docked for more than 10 min and the battery is below 95 % and not charging or dropping (e.g. dirty or shifted charging contacts). Off = the sensor is removed."
+        }
+      },
+      "map": {
+        "title": "Map image",
+        "description": "{status}\n\nHow to: open the map in the Xiaomi Home / Mi Home app in the **area editor** (it shows no robot, dock or no-go zones) and take a screenshot. Upload it here; the map area is cropped automatically. Then set 2–4 points in the Viomi card under **Map → Calibrate**.",
+        "data": {
+          "background": "Screenshot of the map",
+          "hide_grey": "Hide grey areas",
+          "keep_calibration": "Keep calibration",
+          "remove_background": "Remove map image"
+        },
+        "data_description": {
+          "background": "PNG, JPG or WebP, e.g. straight from the phone.",
+          "hide_grey": "Hides what the app draws in grey outside the rooms (e.g. laser rays through windows and doors) and crops tighter to the rooms. The calibration stays valid.",
+          "keep_calibration": "Only useful if the new screenshot shows the same view (same phone, same map position). Otherwise turn it off and calibrate again.",
+          "remove_background": "Removes image and calibration. The map then shows the learned trails only."
+        }
+      }
+    },
+    "error": {
+      "invalid_image": "The file is not a readable image.",
+      "too_large": "The image is too large (max. 25 MB and 8000 pixels).",
+      "no_map_area": "No map was found in the image. Please use a screenshot of the app's area editor.",
+      "no_file": "Please choose an image.",
+      "unknown": "Unexpected error, see the log."
+    },
+    "abort": {
+      "background_saved": "Map image saved. If not done yet: set 2–4 points in the Viomi card under Map → Calibrate.",
+      "background_removed": "Map image removed.",
+      "not_loaded": "The integration is not loaded right now (robot unreachable?). Please try again later."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "battery": {
+        "name": "Battery"
+      },
+      "status": {
+        "name": "Activity",
+        "state": {
+          "docked_charging": "Docked, charging",
+          "docked_full": "Docked, fully charged",
+          "docked": "Docked",
+          "cleaning": "Cleaning",
+          "self_check": "Self-check",
+          "returning": "Returning",
+          "paused": "Paused",
+          "idle": "Idle",
+          "remote_control": "Remote control",
+          "error": "Error",
+          "unknown": "Unknown"
+        }
+      },
+      "cleaned_area": {
+        "name": "Cleaning area"
+      },
+      "cleaning_time": {
+        "name": "Cleaning time"
+      },
+      "cleanings_today": {
+        "name": "Cleanings today"
+      },
+      "area_since_emptied": {
+        "name": "Dust bin: area since emptied",
+        "state_attributes": {
+          "threshold_m2": {
+            "name": "Threshold (installed bin)"
+          },
+          "until_last_cleaning_m2": {
+            "name": "Up to the last finished cleaning"
+          },
+          "threshold_dust_bin_m2": {
+            "name": "Threshold dust bin"
+          },
+          "threshold_combo_bin_m2": {
+            "name": "Threshold combo bin"
+          }
+        }
+      },
+      "error": {
+        "name": "Error",
+        "state": {
+          "none": "No error",
+          "unknown_error": "Unknown error",
+          "radar_timeout": "Laser radar timeout",
+          "wheels_stuck": "Wheels stuck",
+          "low_battery": "Low battery",
+          "dust_bin_missing": "Dust bin missing",
+          "uneven_ground": "Uneven ground",
+          "cliff_sensor_error": "Cliff sensor error",
+          "collision_sensor_error": "Collision sensor error",
+          "could_not_return_to_dock": "Could not return to dock",
+          "could_not_navigate": "Could not navigate",
+          "vacuum_stuck": "Robot stuck",
+          "charging_error": "Charging error",
+          "mop_temperature_error": "Mop temperature error",
+          "water_tank_missing": "Water tank missing",
+          "mop_missing": "Mop pad missing",
+          "insufficient_water": "Insufficient water",
+          "remove_mop": "Remove mop pad",
+          "mop_and_water_tank_missing": "Mop pad and water tank missing"
+        }
+      },
+      "bin_type": {
+        "name": "Installed bin",
+        "state": {
+          "no_bin": "None",
+          "vacuum": "Dust bin",
+          "water": "Water tank",
+          "vacuum_and_water": "Combo bin"
+        }
+      },
+      "main_brush_wear": {
+        "name": "Wear: main brush"
+      },
+      "main_brush_hours": {
+        "name": "Operating hours: main brush"
+      },
+      "side_brush_wear": {
+        "name": "Wear: side brush"
+      },
+      "side_brush_hours": {
+        "name": "Operating hours: side brush"
+      },
+      "filter_wear": {
+        "name": "Wear: filter"
+      },
+      "filter_hours": {
+        "name": "Operating hours: filter"
+      },
+      "mop_wear": {
+        "name": "Wear: mop pad"
+      },
+      "mop_hours": {
+        "name": "Operating hours: mop pad"
+      },
+      "voice_status": {
+        "name": "Voice prompts: current",
+        "state": {
+          "on": "On",
+          "off": "Off",
+          "muted_in_dock": "Muted in dock"
+        },
+        "state_attributes": {
+          "volume": {
+            "name": "Volume"
+          }
+        }
+      },
+      "current_room": {
+        "name": "Current room"
+      }
+    },
+    "binary_sensor": {
+      "charging": {
+        "name": "Battery charging"
+      },
+      "bin_full": {
+        "name": "Dust bin full"
+      },
+      "mop_attached": {
+        "name": "Mop pad attached"
+      },
+      "mop_remove": {
+        "name": "Water tank: remove with mop pad"
+      },
+      "dock_not_charging": {
+        "name": "Not charging in dock",
+        "state_attributes": {
+          "reason": {
+            "name": "Reason",
+            "state": {
+              "battery_dropping": "Battery dropping in dock",
+              "not_charging": "Not charging"
+            }
+          },
+          "battery_at_dock": {
+            "name": "Battery when docked"
+          },
+          "battery_max": {
+            "name": "Highest battery level in dock"
+          }
+        }
+      }
+    },
+    "select": {
+      "clean_mode": {
+        "name": "Cleaning mode",
+        "state": {
+          "vacuum": "Vacuum",
+          "vacuum_and_mop": "Vacuum and mop",
+          "mop": "Mop"
+        }
+      },
+      "fan_speed": {
+        "name": "Suction level",
+        "state": {
+          "silent": "Silent",
+          "standard": "Standard",
+          "medium": "Medium",
+          "turbo": "Turbo"
+        }
+      },
+      "water_grade": {
+        "name": "Water level",
+        "state": {
+          "low": "Low",
+          "medium": "Medium",
+          "high": "High"
+        }
+      }
+    },
+    "switch": {
+      "repeat_cleaning": {
+        "name": "Repeat cleaning"
+      },
+      "do_not_disturb": {
+        "name": "Do not disturb"
+      },
+      "voice": {
+        "name": "Voice prompts"
+      },
+      "mute_in_dock": {
+        "name": "Voice: mute when docked"
+      }
+    },
+    "number": {
+      "voice_volume": {
+        "name": "Voice prompts: volume"
+      }
+    },
+    "button": {
+      "locate": {
+        "name": "Locate"
+      },
+      "bin_emptied": {
+        "name": "Dust bin: confirm emptied"
+      },
+      "clean_room": {
+        "name": "Clean room: {room}"
+      }
+    },
+    "event": {
+      "cleaning_finished": {
+        "name": "Cleaning finished",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "cleaning_finished": "Cleaning finished"
+            }
+          }
+        }
+      }
+    },
+    "vacuum": {
+      "vacuum": {
+        "state_attributes": {
+          "fan_speed": {
+            "state": {
+              "silent": "Silent",
+              "standard": "Standard",
+              "medium": "Medium",
+              "turbo": "Turbo"
+            }
+          },
+          "status": {
+            "name": "Status",
+            "state": {
+              "docked_charging": "Docked, charging",
+              "docked_full": "Docked, fully charged",
+              "docked": "Docked",
+              "cleaning": "Cleaning",
+              "self_check": "Self-check",
+              "returning": "Returning",
+              "paused": "Paused",
+              "idle": "Idle",
+              "remote_control": "Remote control",
+              "error": "Error",
+              "unknown": "Unknown"
+            }
+          },
+          "connection_outages_today": {
+            "name": "Connection outages today"
+          }
+        }
+      }
+    },
+    "image": {
+      "map": {
+        "name": "Map"
+      }
+    }
+  },
+  "services": {
+    "clean_rooms": {
+      "name": "Clean rooms",
+      "description": "Cleans robot rooms by name or room ID. For selection from a dropdown use 'Clean area' (vacuum.clean_area).",
+      "fields": {
+        "rooms": {
+          "name": "Rooms",
+          "description": "Room names as in the app or room IDs."
+        }
+      }
+    },
+    "remote_control": {
+      "name": "Remote control",
+      "description": "Drives manually. A direction must be re-sent at least every 0.5 s, otherwise the robot stops. 'Exit' leaves remote control.",
+      "fields": {
+        "direction": {
+          "name": "Direction",
+          "description": "Drive command"
+        }
+      }
+    },
+    "measure_position": {
+      "name": "Determine position",
+      "description": "For map calibration: the robot briefly starts cleaning, spins in place and pauses as soon as it reports its position. Remote control is ended for this."
+    },
+    "calibrate_map": {
+      "name": "Calibrate map",
+      "description": "Manage the points that link the robot's position to the map image.",
+      "fields": {
+        "action": {
+          "name": "Action",
+          "description": "Add point places the robot's determined position at the given image location."
+        },
+        "x": {
+          "name": "X",
+          "description": "Pixels in the map image from the left."
+        },
+        "y": {
+          "name": "Y",
+          "description": "Pixels in the map image from the top."
+        },
+        "index": {
+          "name": "No.",
+          "description": "Number of the point for 'Remove point' (1 = first)."
+        }
+      }
+    },
+    "map_room": {
+      "name": "Assign room area",
+      "description": "Assigns the coloured area of the map image at x/y to a room (name or ID). Without a room the assignment is removed.",
+      "fields": {
+        "x": {
+          "name": "X",
+          "description": "Pixels in the map image from the left."
+        },
+        "y": {
+          "name": "Y",
+          "description": "Pixels in the map image from the top."
+        },
+        "room": {
+          "name": "Room",
+          "description": "Name or ID of the room; empty = remove assignment."
+        }
+      }
+    }
+  },
+  "selector": {
+    "direction": {
+      "options": {
+        "forward": "Forward",
+        "backward": "Backward",
+        "left": "Turn left",
+        "right": "Turn right",
+        "stop": "Stop",
+        "exit": "Exit"
+      }
+    },
+    "cal_action": {
+      "options": {
+        "add_point": "Add point",
+        "undo": "Remove last point",
+        "redo": "Restore undone point",
+        "remove_point": "Remove point no.",
+        "reset": "Remove all points (can be restored with 'Redo')",
+        "set_dock": "Set dock",
+        "clear_dock": "Remove dock"
+      }
+    }
+  },
+  "exceptions": {
+    "command_rejected": {
+      "message": "The robot rejected {command}: {error}"
+    },
+    "no_response": {
+      "message": "No response from the robot to {command}."
+    },
+    "water_tank_missing": {
+      "message": "Mopping requires the water tank or combo bin."
+    },
+    "mop_pad_missing": {
+      "message": "Mop mode selected but no mop pad attached. Attach the mop pad or set cleaning mode to 'Vacuum'."
+    },
+    "start_failed_error": {
+      "message": "Start failed: {error} (code {code})."
+    },
+    "start_not_accepted": {
+      "message": "The robot did not accept the start."
+    },
+    "unknown_room": {
+      "message": "Unknown room '{room}'. Valid names and IDs are in the 'rooms' attribute of the vacuum entity."
+    },
+    "dnd_unknown": {
+      "message": "The robot's do-not-disturb times are not known yet. Please wait a moment or set the times once in the app."
+    },
+    "not_reachable": {
+      "message": "Robot not reachable. Did its IP address change? Integration entry → ⋮ → Reconfigure."
+    },
+    "measure_running": {
+      "message": "The position is already being determined."
+    },
+    "position_timeout": {
+      "message": "The robot did not report a position. Is it free to move (not stuck in the dock, no error)? Please try again."
+    },
+    "position_unknown": {
+      "message": "The robot's current position is unknown. Run 'Determine position' first (the robot must stay paused afterwards)."
+    },
+    "no_background": {
+      "message": "No map image uploaded yet (integration → Configure → Map image)."
+    },
+    "xy_required": {
+      "message": "This action needs x and y."
+    },
+    "too_close": {
+      "message": "This point is too close to an existing one (under 50 cm). Drive the robot somewhere else."
+    },
+    "too_many_points": {
+      "message": "At most 8 calibration points. Remove one first."
+    },
+    "index_required": {
+      "message": "Please give the number of the point to remove (index)."
+    },
+    "no_regions": {
+      "message": "No room colours were found in the map image."
+    },
+    "no_region_here": {
+      "message": "There is no room area at this spot. Please tap inside a room."
+    }
+  },
+  "issues": {
+    "restart_required": {
+      "title": "Restart required for Viomi Vacuum (Local) {installed}",
+      "fix_flow": {
+        "step": {
+          "confirm_restart": {
+            "title": "Restart Home Assistant?",
+            "description": "Version {installed} of the integration has been installed, {running} is still running. The new version becomes active only after restarting Home Assistant.\n\nRestart when nothing important is running. Until then the integration keeps working with the old version.",
+            "submit": "Restart"
+          }
+        }
+      }
+    }
+  }
+}

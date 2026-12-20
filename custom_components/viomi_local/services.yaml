@@ -1,0 +1,99 @@
+clean_rooms:
+  target:
+    entity:
+      integration: viomi_local
+      domain: vacuum
+  fields:
+    rooms:
+      required: true
+      example: '["Kitchen", 11]'
+      selector:
+        text:
+          multiple: true
+
+remote_control:
+  target:
+    entity:
+      integration: viomi_local
+      domain: vacuum
+  fields:
+    direction:
+      required: true
+      selector:
+        select:
+          translation_key: direction
+          options:
+            - forward
+            - backward
+            - left
+            - right
+            - stop
+            - exit
+
+measure_position:
+  target:
+    entity:
+      integration: viomi_local
+      domain: vacuum
+
+calibrate_map:
+  target:
+    entity:
+      integration: viomi_local
+      domain: vacuum
+  fields:
+    action:
+      required: true
+      selector:
+        select:
+          translation_key: cal_action
+          options:
+            - add_point
+            - undo
+            - redo
+            - remove_point
+            - reset
+            - set_dock
+            - clear_dock
+    x:
+      selector:
+        number:
+          min: 0
+          max: 10000
+          mode: box
+    y:
+      selector:
+        number:
+          min: 0
+          max: 10000
+          mode: box
+    index:
+      selector:
+        number:
+          min: 1
+          max: 8
+          mode: box
+
+map_room:
+  target:
+    entity:
+      integration: viomi_local
+      domain: vacuum
+  fields:
+    x:
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 10000
+          mode: box
+    y:
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 10000
+          mode: box
+    room:
+      selector:
+        text:
