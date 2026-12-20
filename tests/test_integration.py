@@ -309,6 +309,7 @@ async def test_midnight_and_unload(hass: HomeAssistant, entry: MockConfigEntry, 
 
 # -- Cleaning session with trail, event, image ---------------------------------------------------------
 async def test_cleaning_session(hass: HomeAssistant, coordinator, robot) -> None:
+    coordinator.tracker.min_minutes = 0  # the session runs on the test clock, wall time hardly passes
     await call(hass, "vacuum", "start", VACUUM)
     robot.props.update(err_state=0, s_area=0.0)
     await refresh(hass, coordinator)
@@ -503,13 +504,14 @@ async def test_measure_position_failures(hass: HomeAssistant, coordinator, robot
     # robot drives straight: last connected point after 12 s
     robot.curpos = [(1.0, 1.0, 0, 1)]
     real = robot.handle
-    n = {"i": 0}
+    n = {"i": 0, "failed": False}
 
     def straight(method, params):
         if method == "get_curpos":
             n["i"] += 1
             robot.curpos = [(1.0 + 0.2 * k, 1.0, 0, 1) for k in range(n["i"])]
-        if method == "get_prop" and n["i"] == 3 and len(params) == 3:
+        if method == "get_prop" and n["i"] == 3 and len(params) == 3 and not n["failed"]:
+            n["failed"] = True  # one lost answer while measuring
             raise MiioTimeout("x")
         return real(method, params)
 
