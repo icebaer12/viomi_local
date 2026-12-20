@@ -109,7 +109,11 @@ class ViomiMapImage(ViomiEntity, ImageEntity):
 
     async def async_image(self) -> bytes | None:
         c = self.coordinator
-        return await self.hass.async_add_executor_job(c.map.render, c.docked)
+        start = time.perf_counter()
+        png = await self.hass.async_add_executor_job(c.map.render, c.docked)
+        if (took := time.perf_counter() - start) > 0.3:
+            _LOGGER.debug("Map image rendered in %.2f s", took)
+        return png
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:

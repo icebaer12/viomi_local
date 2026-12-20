@@ -402,7 +402,10 @@ class ViomiCoordinator(DataUpdateCoordinator[ViomiState]):
             if rs not in POSITION_RUN_STATES or is_remote(props) or time.monotonic() < self._remote_until:
                 return
             try:
+                start = time.monotonic()
                 changed, got, _new = await self.hass.async_add_executor_job(self._read_positions)
+                if (took := time.monotonic() - start) > 0.3:
+                    _LOGGER.debug("Position update took %.2f s", took)
             except MiioError as err:
                 _LOGGER.debug("get_curpos: %s", err)
                 changed, got = False, False
