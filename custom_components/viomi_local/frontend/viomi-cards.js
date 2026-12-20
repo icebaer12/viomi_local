@@ -162,11 +162,11 @@ const BASE_STYLE = `
   .stick.dragging .knob { transition: background .08s; }
   .knob.on { background: var(--primary-color); }
   .hint { text-align: center; color: var(--secondary-text-color); font-size: 0.78em; line-height: 1.2; }
-  .acts { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
-  .act { flex: 1 1 0; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 6px;
+  .acts { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
+  .act { flex: 1 1 0; min-width: 0; min-height: 36px; display: flex; align-items: center; justify-content: center; gap: 6px;
          padding: 6px 8px; border-radius: 16px; border: none; background: var(--secondary-background-color);
          color: var(--primary-text-color); cursor: pointer; font: inherit; font-size: 0.85em; box-sizing: border-box; }
-  .acts .act { flex: 1 1 auto; }
+  .acts .act { flex: 1 1 0; min-width: max-content; } /* equal widths; wraps instead of squeezing */
   .act ha-icon { --mdc-icon-size: 18px; flex-shrink: 0; pointer-events: none; }
   .act span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .act.primary { background: var(--primary-color); color: var(--text-primary-color, #fff); }
@@ -370,13 +370,14 @@ const MAP_STYLE = `
   .pin.saved { background: transparent; color: #e5a50a; box-shadow: 0 0 0 2px #e5a50a; }
   .chip button.runsaved { border-radius: 10px; padding: 2px 4px; font-weight: 500; }
   .seg { display: flex; gap: 4px; }
-  .seg .chip.choice { flex: 1 1 0; justify-content: center; }
-  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
-  .chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 10px; border-radius: 14px; font-size: 0.85em;
+  .seg .chip.choice { flex: 1 1 0; justify-content: center; min-height: 36px; border-radius: 18px; } /* same height as the buttons */
+  .chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .chips > .note { display: inline-flex; align-items: center; min-height: 28px; line-height: normal; font-size: 0.85em; }
+  .chip { display: inline-flex; align-items: center; gap: 4px; min-height: 28px; box-sizing: border-box; padding: 2px 4px 2px 10px; border-radius: 14px; font-size: 0.85em;
           background: var(--secondary-background-color); color: var(--primary-text-color); }
   .chip.bad { background: color-mix(in srgb, var(--error-color, #db4437) 25%, transparent); }
   .chip button { border: none; background: transparent; color: inherit; cursor: pointer; font-size: 1em; padding: 2px 6px; border-radius: 50%; }
-  .chip.choice { padding: 4px 12px; cursor: pointer; border: none; font: inherit; }
+  .chip.choice { padding: 4px 12px; cursor: pointer; border: none; font: inherit; font-size: 0.85em; }
   .chip.choice.on { background: var(--primary-color); color: var(--text-primary-color, #fff); }
   .note { color: var(--secondary-text-color); font-size: 0.85em; line-height: 1.3; }
   .panel { display: flex; flex-direction: column; gap: 8px; }

@@ -14,6 +14,8 @@
 - Fixed: when the flat filled most of the map area of the screenshot, the largest room colour was taken as the
   background and the hidden grey areas were painted in that colour. The background now comes from the whole
   screenshot. Upload the map image again to apply it.
+- Cards: buttons in a row have the same width and height (36 px), labels and chips sit on one line, the
+  Rooms / Zone / Point switch has the height of the buttons.
 - README: new demo screenshots in the look of the app and of Home Assistant, zone and point mode.
 
 ## 0.5.0 (unreleased) – Silver
