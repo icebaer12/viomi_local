@@ -1,5 +1,11 @@
 # Changelog – Viomi Vacuum (Local)
 
+## 0.4.2 (2026-12-20)
+
+- Fixed: "Updating state for image.…_map took 0.7 seconds". The map image entity no longer computes its
+  attributes in the event loop and never waits for the map; they are computed in the background and the
+  state follows as soon as they are ready. Debug log with the time spent waiting for the map.
+
 ## 0.4.1 (2026-12-20)
 
 Documentation and repository only; no functional changes.

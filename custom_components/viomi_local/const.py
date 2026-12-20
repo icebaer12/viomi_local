@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 DOMAIN = "viomi_local"
-VERSION = "0.4.1"
+VERSION = "0.4.2"
 
 SUPPORTED_MODELS = ("viomi.vacuum.v8",)
 DEFAULT_NAME = "Viomi V8"

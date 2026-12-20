@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import datetime
 import logging
 import time
@@ -43,13 +44,23 @@ class ViomiMapImage(ViomiEntity, ImageEntity):
         self._shown_version: tuple | None = None
         self._last_push = 0.0
         self._pending_cancel = None
-        self._attrs: dict[str, Any] | None = None
+        self._attrs: dict[str, Any] = {}
         self._attrs_key: tuple | None = None
+        self._attrs_task: asyncio.Task | None = None
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
+        # first attributes before the first state write, computed in the executor
+        self._attrs_key, self._attrs = await self.hass.async_add_executor_job(self._build_in_executor)
         self.async_on_remove(self.coordinator.async_add_map_listener(self._map_changed))
         self.async_on_remove(self._cancel_pending)
+        self.async_on_remove(self._cancel_attrs_task)
+
+    @callback
+    def _cancel_attrs_task(self) -> None:
+        if self._attrs_task and not self._attrs_task.done():
+            self._attrs_task.cancel()
+        self._attrs_task = None
 
     @callback
     def _cancel_pending(self) -> None:
@@ -80,6 +91,7 @@ class ViomiMapImage(ViomiEntity, ImageEntity):
 
     @callback
     def _push(self) -> None:
+        self._schedule_attrs()
         key = self._key()
         if key != self._shown_version:
             self._shown_version = key
@@ -89,6 +101,7 @@ class ViomiMapImage(ViomiEntity, ImageEntity):
 
     @callback
     def _handle_coordinator_update(self) -> None:
+        self._schedule_attrs()
         if self._key() != self._shown_version and not self._pending_cancel:
             self._map_changed()
             return
@@ -100,28 +113,46 @@ class ViomiMapImage(ViomiEntity, ImageEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        """Attributes, computed once per map state.
+        """Last computed attributes. Never computed in the event loop and never waits for the map lock."""
+        return self._attrs
 
-        The event loop never waits for the map lock: while an executor job holds it (e.g. preparing a
-        new map image), the last attributes are kept and updated with the next state write.
-        """
+    def _attrs_key_now(self) -> tuple:
         c = self.coordinator
-        names = dict(c.data.rooms) if c.data else {}
-        key = (c.map.version, c.docked, c.position_valid, c.measuring, tuple(sorted(names.items())))
-        if key == self._attrs_key and self._attrs is not None:
-            return self._attrs
-        if not c.map.lock.acquire(blocking=self._attrs is None):
-            return self._attrs or {}
-        try:
-            start = time.perf_counter()
+        names = tuple(sorted(c.data.rooms.items())) if c.data else ()
+        return (c.map.version, c.docked, c.position_valid, c.measuring, names)
+
+    @callback
+    def _schedule_attrs(self) -> None:
+        """Recompute the attributes in the executor when the map state changed; write the state afterwards."""
+        if self.hass is None or self._attrs_key == self._attrs_key_now():
+            return
+        if self._attrs_task and not self._attrs_task.done():
+            return  # the running job checks again when it is done
+        self._attrs_task = self.coordinator.config_entry.async_create_background_task(
+            self.hass, self._async_update_attrs(), "viomi_local map attributes")
+
+    async def _async_update_attrs(self) -> None:
+        for _ in range(3):  # the map may change while computing; catch up a few times at most
+            key, attrs = await self.hass.async_add_executor_job(self._build_in_executor)
+            self._attrs_key, self._attrs = key, attrs
+            if self.hass is None:
+                return
+            self.async_write_ha_state()
+            if key == self._attrs_key_now():
+                return
+
+    def _build_in_executor(self) -> tuple[tuple, dict[str, Any]]:
+        c = self.coordinator
+        start = time.perf_counter()
+        with c.map.lock:
+            waited = time.perf_counter() - start
+            key = self._attrs_key_now()
+            names = dict(key[4])
             attrs = self._build_attributes(names)
-            elapsed = time.perf_counter() - start
-        finally:
-            c.map.lock.release()
+        elapsed = time.perf_counter() - start
         if elapsed > 0.1:
-            _LOGGER.debug("Map attributes took %.2f s", elapsed)
-        self._attrs, self._attrs_key = attrs, key
-        return attrs
+            _LOGGER.debug("Map attributes took %.2f s (%.2f s waiting for the map)", elapsed, waited)
+        return key, attrs
 
     def _build_attributes(self, names: dict[int, str]) -> dict[str, Any]:
         c = self.coordinator
