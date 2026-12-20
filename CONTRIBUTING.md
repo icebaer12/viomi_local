@@ -19,7 +19,7 @@ Security problems: see [SECURITY.md](SECURITY.md).
 - Privacy: logs, diagnostics and error messages must not contain IP or MAC addresses, tokens, room names,
   positions or file paths. Tests use made-up values only (IPs from 192.0.2.0/24, locally administered
   MAC addresses, dummy tokens built at runtime) and no recordings or screenshots of a real home.
-- Follow the [Home Assistant developer documentation](https://developers.home-assistant.io/) and the
+- Follow the [Home Assistant developer documentation](https://contributors.home-assistant.io/) and the
   integration quality scale (see `custom_components/viomi_local/quality_scale.yaml`).
 
 ## Development
