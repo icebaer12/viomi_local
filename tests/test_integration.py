@@ -71,7 +71,7 @@ async def test_entities_after_setup(hass: HomeAssistant, entry: MockConfigEntry,
     assert hass.states.get(eid(hass, "sensor", "main_brush_wear")).state == "25"
     assert hass.states.get(eid(hass, "select", "fan_speed")).state == "standard"
     assert hass.states.get(eid(hass, "switch", "do_not_disturb")).state == "on"
-    assert hass.states.get(eid(hass, "number", "voice_volume")).state == "7.0"
+    assert float(hass.states.get(eid(hass, "number", "voice_volume")).state) == 7
     assert hass.states.get(eid(hass, "binary_sensor", "bin_full")).state == "off"
     assert hass.states.get(eid(hass, "binary_sensor", "dock_not_charging")).state == "off"
     room_button = er.async_get(hass).async_get(eid(hass, "button", "clean_room_12"))
@@ -120,7 +120,6 @@ async def test_clean_rooms(hass: HomeAssistant, coordinator, robot) -> None:
     assert [s.name for s in segments] == ["Living room", "Kitchen", "Bedroom"]
     await vac.async_clean_segments(["13"])
     assert robot.started_rooms == [13]
-    await hass.services.async_call("button", "press", {}, blocking=False)  # no-op without entity
     await settle(hass, robot, coordinator)
 
 
@@ -324,8 +323,11 @@ async def test_cleaning_session(hass: HomeAssistant, coordinator, robot) -> None
     assert hass.states.get(eid(hass, "sensor", "area_since_emptied")).state == "12.0"
     image = obj(hass, "image", eid(hass, "image", "map"))
     assert (await image.async_image())[:4] == b"\x89PNG"
+    await refresh(hass, coordinator)
     vac_state = hass.states.get(VACUUM)
     assert "position" in vac_state.attributes
+    diag = await diagnostics.async_get_config_entry_diagnostics(hass, coordinator.config_entry)
+    assert diag["session"]["real"] and diag["position_available"]
     robot.props["run_state"] = 4  # returning
     robot.clock.t += 600
     await refresh(hass, coordinator)
@@ -334,6 +336,8 @@ async def test_cleaning_session(hass: HomeAssistant, coordinator, robot) -> None
     await hass.async_block_till_done()
     event_state = hass.states.get(eid(hass, "event", "cleaning_finished"))
     assert event_state.attributes["area"] == 12.0
+    diag = await diagnostics.async_get_config_entry_diagnostics(hass, coordinator.config_entry)
+    assert diag["persisted"]["last_cleaning"]["area"] == 12.0 and "started" not in diag["persisted"]["last_cleaning"]
     assert hass.states.get(eid(hass, "sensor", "cleanings_today")).state == "1"
     assert coordinator.map.dock_hint is not None
     assert coordinator.update_interval.total_seconds() == 5  # just docked with area to empty
@@ -418,6 +422,10 @@ async def test_map_background_and_calibration(hass: HomeAssistant, coordinator, 
     await hass.async_block_till_done()
     c.map.position = (2.0, 1.0, 0.0)
     assert c.current_room == (11, "Living room")
+    with patch.object(type(c), "_ensure_position_loop", lambda self: None):
+        await refresh(hass, coordinator)
+    diag = await diagnostics.async_get_config_entry_diagnostics(hass, c.config_entry)
+    assert diag["map"]["background"] and diag["map"]["rooms_assigned"] >= 1
     assert hass.states.get(eid(hass, "sensor", "current_room")).state == "Living room"
     image_state = hass.states.get(eid(hass, "image", "map"))
     assert image_state.attributes["regions"]
@@ -476,6 +484,9 @@ async def test_measure_position(hass: HomeAssistant, coordinator, robot) -> None
 
 
 async def test_measure_position_failures(hass: HomeAssistant, coordinator, robot) -> None:
+    # without the background position polling, which would read the points as well
+    patcher = patch.object(type(coordinator), "_ensure_position_loop", lambda self: None)
+    patcher.start()
     robot.accept_start = False
     with pytest.raises(HomeAssistantError) as err:
         await coordinator.async_measure_position()
@@ -507,6 +518,7 @@ async def test_measure_position_failures(hass: HomeAssistant, coordinator, robot
     spot = await coordinator.async_measure_position()
     assert spot is not None
     robot.handle = real
+    patcher.stop()
     await settle(hass, robot, coordinator)
 
 

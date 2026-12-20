@@ -7,7 +7,6 @@ import time as _time
 from types import SimpleNamespace
 
 from custom_components.viomi_local.miio import MiioDeviceError, MiioTimeout
-from custom_components.viomi_local.parsing import PROPS
 
 from .conftest import DEVICE_ID, INFO, MAC
 
