@@ -196,9 +196,8 @@ class ViomiConfigFlow(ConfigFlow, domain=DOMAIN):
         if str(did) != entry.unique_id:
             return self.async_abort(reason="wrong_device")
         _LOGGER.info("New IP address of a configured robot detected via DHCP, applying it")
-        await self.async_set_unique_id(entry.unique_id)
-        self._abort_if_unique_id_configured(updates={CONF_HOST: host})
-        return self.async_abort(reason="already_configured")
+        return self.async_update_reload_and_abort(
+            entry, data_updates={CONF_HOST: host}, reason="already_configured")
 
     @staticmethod
     @callback

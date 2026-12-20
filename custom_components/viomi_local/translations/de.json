@@ -479,7 +479,7 @@
       "message": "Der Roboter hat den Start nicht angenommen."
     },
     "unknown_room": {
-      "message": "Unbekannter Raum „{room}“. Gültige Namen und IDs stehen im Attribut „rooms“ der Saugroboter-Entität."
+      "message": "Unbekannter Raum: {room}. Gültige Namen und IDs stehen im Attribut „rooms“ der Saugroboter-Entität."
     },
     "dnd_unknown": {
       "message": "Die Nicht-stören-Zeiten des Roboters sind noch nicht bekannt. Bitte kurz warten oder die Zeiten einmal in der App setzen."

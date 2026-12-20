@@ -479,7 +479,7 @@
       "message": "The robot did not accept the start."
     },
     "unknown_room": {
-      "message": "Unknown room '{room}'. Valid names and IDs are in the 'rooms' attribute of the vacuum entity."
+      "message": "Unknown room: {room}. Valid names and IDs are in the rooms attribute of the vacuum entity."
     },
     "dnd_unknown": {
       "message": "The robot's do-not-disturb times are not known yet. Please wait a moment or set the times once in the app."

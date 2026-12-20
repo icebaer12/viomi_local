@@ -22,6 +22,8 @@ from custom_components.viomi_local.miio import MiioError, MiioTimeout
 
 from .conftest import DEVICE_ID, HOST, HOST_NEW, INFO, MAC, TOKEN
 
+FILE_ID = "4f7d6c1e-2b3a-4c5d-8e9f-0a1b2c3d4e5f"  # the file selector only accepts UUIDs
+
 pytestmark = pytest.mark.usefixtures("mock_setup_entry")
 
 
@@ -347,7 +349,7 @@ async def test_options_map_upload(hass: HomeAssistant, entry: MockConfigEntry) -
     assert result["description_placeholders"]["status"] == "No map image yet."
     with patch.object(cf, "_read_upload", return_value=b"png"):
         result = await hass.config_entries.options.async_configure(
-            result["flow_id"], {"background": "file-id", "hide_grey": False}
+            result["flow_id"], {"background": FILE_ID, "hide_grey": False}
         )
     assert result["reason"] == "background_saved"
     c.async_set_background.assert_awaited_once_with(b"png", True, False)
@@ -369,7 +371,7 @@ async def test_options_map_upload_errors(hass: HomeAssistant, entry: MockConfigE
     result = await _open_map(hass, entry)
     with patch.object(cf, "_read_upload", return_value=b"png"):
         result = await hass.config_entries.options.async_configure(
-            result["flow_id"], {"background": "file-id", "hide_grey": True}
+            result["flow_id"], {"background": FILE_ID, "hide_grey": True}
         )
     assert result["type"] is FlowResultType.FORM
     assert result["errors"] == errors
@@ -377,7 +379,7 @@ async def test_options_map_upload_errors(hass: HomeAssistant, entry: MockConfigE
     c.async_set_background.side_effect = None
     with patch.object(cf, "_read_upload", return_value=b"png"):
         result = await hass.config_entries.options.async_configure(
-            result["flow_id"], {"background": "file-id", "hide_grey": True}
+            result["flow_id"], {"background": FILE_ID, "hide_grey": True}
         )
     assert result["reason"] == "background_saved"
 
@@ -437,4 +439,4 @@ async def test_read_upload(hass: HomeAssistant, tmp_path: Path) -> None:
             return False
 
     with patch("homeassistant.components.file_upload.process_uploaded_file", return_value=_Ctx()):
-        assert cf._read_upload(hass, "file-id") == b"image-bytes"
+        assert cf._read_upload(hass, FILE_ID) == b"image-bytes"
