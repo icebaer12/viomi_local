@@ -28,6 +28,10 @@ jobs:
 
   gitleaks:
     name: gitleaks
+    # gitleaks-action reads the commits of a pull request through the API (read-only)
+    permissions:
+      contents: read
+      pull-requests: read
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
