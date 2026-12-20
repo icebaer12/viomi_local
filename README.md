@@ -31,13 +31,16 @@ All screenshots use an invented demo flat.</sub></p>
 
 ## Why this integration
 
-| Option | Works with this robot? |
-|---|---|
-| Xiaomi Home (cloud) | Yes, but through the Xiaomi cloud; the connection can drop without notice |
-| Xiaomi Miot Auto (`xiaomi_miot`) | Locally only via MIoT, which this model does not answer; otherwise cloud |
-| Xiaomi Miio (Home Assistant core) | No, its vacuum support covers Roborock models |
-| Valetudo | Requires rooting the robot; not an option for this model without risk |
-| **Viomi Vacuum (Local)** | Yes, local miIO with the token; answers in 40–130 ms; no cloud account needed after you have the token |
+> **This repository is Viomi Vacuum (Local)** (domain `viomi_local`) – the integration you install from here.
+> Of the options below, it is the only one that controls this robot locally, without the Xiaomi cloud and without rooting.
+
+| | Integration | Works with this robot? |
+|---|---|---|
+| ✅ | **Viomi Vacuum (Local) – this repository** | **Yes, locally over miIO with the token; answers in 40–130 ms; no cloud account needed after you have the token** |
+| ☁️ | Xiaomi Home (cloud) | Yes, but through the Xiaomi cloud; the connection can drop without notice |
+| ⚠️ | Xiaomi Miot Auto (`xiaomi_miot`) | Locally only via MIoT, which this model does not answer; otherwise cloud |
+| ❌ | Xiaomi Miio (Home Assistant core) | No, its vacuum support covers Roborock models |
+| ❌ | Valetudo | Requires rooting the robot; not an option for this model without risk |
 
 ## Features
 
@@ -445,6 +448,6 @@ problem and attach the log and the diagnostics (see [Privacy](#privacy)).
 
 ## License and disclaimer
 
-Released under the license in [LICENSE](LICENSE).
+Released under the [MIT License](LICENSE).
 This project is not affiliated with or endorsed by Xiaomi, Viomi or Home Assistant. Product names are
 used only to describe compatibility.
