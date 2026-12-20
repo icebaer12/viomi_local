@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import io
 from datetime import timedelta
 from unittest.mock import patch
@@ -53,6 +54,15 @@ async def settle(hass: HomeAssistant, robot: FakeRobot, c) -> None:
     await refresh(hass, c)
     robot.clock.t += 5
     await hass.async_block_till_done()
+
+
+async def until(cond, what: str = "condition") -> None:
+    """Wait for a command that a background task sends in the executor (real time, at most 3 s)."""
+    for _ in range(300):
+        if cond():
+            return
+        await asyncio.sleep(0.01)
+    raise AssertionError(f"timed out waiting for {what}")
 
 
 async def call(hass: HomeAssistant, domain: str, service: str, entity_id: str, **data) -> None:
@@ -248,8 +258,8 @@ async def test_mute_in_dock(hass: HomeAssistant, coordinator, robot) -> None:
     await call(hass, "switch", "turn_on", eid(hass, "switch", "mute_in_dock"))
     robot.clock.t += 60  # after the delay
     await refresh(hass, coordinator)
-    await hass.async_block_till_done(wait_background_tasks=True)  # muting runs as a background task
-    assert robot.props["v_state"] == 0 and coordinator.persisted.muted_by_us
+    await until(lambda: robot.props["v_state"] == 0 and not coordinator._voice_busy, "muting")
+    assert coordinator.persisted.muted_by_us
     assert hass.states.get(eid(hass, "sensor", "voice_status")).state == "muted_in_dock"
     await call(hass, "switch", "turn_on", eid(hass, "switch", "voice"))  # stays muted in the dock
     assert robot.props["v_state"] == 0
@@ -258,8 +268,9 @@ async def test_mute_in_dock(hass: HomeAssistant, coordinator, robot) -> None:
     robot.errors["set_voice"] = MiioTimeout("x")
     await settle(hass, robot, coordinator)
     robot.clock.t += 60
+    n = len(robot.calls)
     await refresh(hass, coordinator)
-    await hass.async_block_till_done(wait_background_tasks=True)  # muting runs as a background task
+    await until(lambda: ("set_voice", [0, 7]) in robot.calls[n:] and not coordinator._voice_busy, "muting")
     assert not coordinator.persisted.muted_by_us  # failed automatic muting is undone
     robot.errors.clear()
     await call(hass, "switch", "turn_off", eid(hass, "switch", "mute_in_dock"))
@@ -528,37 +539,36 @@ async def test_measure_position_failures(hass: HomeAssistant, coordinator, robot
 async def test_remote_control(hass: HomeAssistant, entry: MockConfigEntry, robot) -> None:
     hass.config_entries.async_update_entry(entry, options={"remote_auto_return": True, "remote_return_delay": 30})
     assert await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done(wait_background_tasks=True)
+    await hass.async_block_till_done()
     c = entry.runtime_data
     await call(hass, DOMAIN, "remote_control", VACUUM, direction="forward")
-    await hass.async_block_till_done(wait_background_tasks=True)
-    assert ("set_direction", [1]) in robot.calls
+    await until(lambda: ("set_direction", [1]) in robot.calls, "set_direction")
     await refresh(hass, c)  # polling pauses during remote control
     robot.clock.t += 10  # no more heartbeats: the loop stops
-    await hass.async_block_till_done(wait_background_tasks=True)
+    await hass.async_block_till_done()
     await call(hass, DOMAIN, "remote_control", VACUUM, direction="stop")
     await call(hass, DOMAIN, "remote_control", VACUUM, direction="exit")
     assert ("set_mode", [0]) in robot.calls and c.auto_return_at is not None
     robot.props.update(run_state=1, mode=0)
     async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=31))
-    await hass.async_block_till_done(wait_background_tasks=True)
-    assert robot.methods()[-1] in ("set_charge", "get_prop") and ("set_charge", [1]) in robot.calls
+    await hass.async_block_till_done()
+    await until(lambda: ("set_charge", [1]) in robot.calls, "automatic return")
     # automatic return, robot already cleaning again: nothing sent
     await call(hass, DOMAIN, "remote_control", VACUUM, direction="exit")
     robot.props.update(run_state=3, mode=0)
     async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=62))
-    await hass.async_block_till_done(wait_background_tasks=True)
+    await hass.async_block_till_done()
     # automatic return cannot read the state / cannot send
     await call(hass, DOMAIN, "remote_control", VACUUM, direction="exit")
     robot.errors["get_prop"] = MiioTimeout("x")
     async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=93))
-    await hass.async_block_till_done(wait_background_tasks=True)
+    await hass.async_block_till_done()
     robot.errors.clear()
     await call(hass, DOMAIN, "remote_control", VACUUM, direction="exit")
     robot.props.update(run_state=1)
     robot.errors["set_charge"] = MiioTimeout("x")
     async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=124))
-    await hass.async_block_till_done(wait_background_tasks=True)
+    await hass.async_block_till_done()
     robot.errors.clear()
     # starting cancels the automatic return
     await call(hass, DOMAIN, "remote_control", VACUUM, direction="exit")
@@ -568,12 +578,12 @@ async def test_remote_control(hass: HomeAssistant, entry: MockConfigEntry, robot
     robot.errors["set_direction"] = MiioTimeout("x")
     await call(hass, DOMAIN, "remote_control", VACUUM, direction="left")
     robot.clock.t += 10
-    await hass.async_block_till_done(wait_background_tasks=True)
+    await hass.async_block_till_done()
     robot.errors.clear()
     c._remote_beat = robot.clock.t + 100
     await call(hass, DOMAIN, "remote_control", VACUUM, direction="stop")
     robot.clock.t += 200
-    await hass.async_block_till_done(wait_background_tasks=True)
+    await hass.async_block_till_done()
     await settle(hass, robot, c)
 
 

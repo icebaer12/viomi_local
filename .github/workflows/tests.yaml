@@ -22,6 +22,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements_test.txt
       - name: Run tests
+        timeout-minutes: 5
         run: pytest --cov=custom_components.viomi_local --cov-report=term-missing
       - name: Config flow coverage 100 % (quality scale rule config-flow-test-coverage)
         run: coverage report --include="custom_components/viomi_local/config_flow.py" --show-missing --fail-under=100
