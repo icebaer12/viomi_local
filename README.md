@@ -4,7 +4,7 @@
 [![Validate](https://github.com/icebaer12/viomi_local/actions/workflows/validate.yaml/badge.svg)](https://github.com/icebaer12/viomi_local/actions/workflows/validate.yaml)
 [![Tests](https://github.com/icebaer12/viomi_local/actions/workflows/tests.yaml/badge.svg)](https://github.com/icebaer12/viomi_local/actions/workflows/tests.yaml)
 ![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.3%2B-41BDF5)
-[![License](https://img.shields.io/github/license/icebaer12/viomi_local)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 Local Home Assistant integration for the **Mi Robot Vacuum-Mop P** (STYTJ02YM, model `viomi.vacuum.v8`).
 It talks to the robot directly on your network over the miIO protocol, without the Xiaomi cloud: room
