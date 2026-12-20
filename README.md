@@ -6,18 +6,21 @@
 ![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.3%2B-41BDF5)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-Local Home Assistant integration for the **Mi Robot Vacuum-Mop P** (STYTJ02YM, model `viomi.vacuum.v8`).
+Local Home Assistant integration for the **Mi Robot Vacuum-Mop P** (STYTJ02YM / STYJ02YM, model `viomi.vacuum.v8`).
 It talks to the robot directly on your network over the miIO protocol, without the Xiaomi cloud: room
 cleaning, a live map with rooms and trail, dashboard cards, consumables and dust bin reminders.
+
+> **Testers wanted!** So far this integration has been tested on **one** real Home Assistant installation
+> with **one** robot (firmware 3.5.3_0017). If you own this robot, you are very welcome to try it – and
+> please tell me how it works for you with a short
+> [test report](https://github.com/icebaer12/viomi_local/issues/new/choose) ("works" or "does not work",
+> type code, firmware, what you noticed). Bug reports and ideas are just as welcome.
 
 | Viomi Map while cleaning | Selecting rooms on the map | Viomi Remote (joystick) |
 |:---:|:---:|:---:|
 | ![Viomi Map card while cleaning](https://raw.githubusercontent.com/icebaer12/viomi_local/main/docs/images/map-card-cleaning.png) | ![Viomi Map card with two rooms selected](https://raw.githubusercontent.com/icebaer12/viomi_local/main/docs/images/map-card-rooms.png) | ![Viomi Remote card](https://raw.githubusercontent.com/icebaer12/viomi_local/main/docs/images/remote-card.png) |
 
 *All screenshots use an invented demo flat.*
-
-> **Status:** pre-release. Tested with one robot (firmware 3.5.3_0017). Feedback with other firmware
-> versions is welcome.
 
 ## Contents
 
@@ -38,7 +41,14 @@ cleaning, a live map with rooms and trail, dashboard cards, consumables and dust
 | ☁️ | Xiaomi Home (cloud) | Yes, but through the Xiaomi cloud; the connection can drop without notice |
 | ⚠️ | Xiaomi Miot Auto (`xiaomi_miot`) | Locally only via MIoT, which this model does not answer; otherwise cloud |
 | ❌ | Xiaomi Miio (Home Assistant core) | No, its vacuum support covers Roborock models |
-| ❌ | Valetudo | Requires rooting the robot; not an option for this model without risk |
+| ❌ | Valetudo | Requires rooting the robot (community tools exist, at your own risk) |
+
+Other community projects for this robot exist, for example
+[nqkdev/home-assistant-vacuum-styj02ym](https://github.com/nqkdev/home-assistant-vacuum-styj02ym),
+[nergal/homeassistant-vacuum-viomi](https://github.com/nergal/homeassistant-vacuum-viomi) and
+[tsunglung/viomi_vacuum](https://github.com/tsunglung/viomi_vacuum). They take different approaches; check their
+current state before you choose. This integration focuses on a UI setup, a local map with rooms, dashboard
+cards and the Home Assistant quality scale.
 
 ## Features
 
@@ -60,10 +70,12 @@ cleaning, a live map with rooms and trail, dashboard cards, consumables and dust
 
 | Device | Model ID | Status |
 |---|---|---|
-| Mi Robot Vacuum-Mop P (STYTJ02YM) | `viomi.vacuum.v8` | Supported, tested with firmware 3.5.3_0017 |
+| Mi Robot Vacuum-Mop P (STYTJ02YM / STYJ02YM) | `viomi.vacuum.v8` | Supported, tested with firmware 3.5.3_0017 |
+| Mi Robot Vacuum-Mop P, China version (STY02YM) | `viomi.vacuum.v7` | Not supported yet; feedback welcome |
 | Other Viomi models (`viomi.vacuum.*`) | – | Not supported; setup stops with "unsupported model" |
 
-You find the model ID in the output of the token extractor (see below). If you have the same model
+The type code (STYTJ02YM or STYJ02YM) is printed on the label under the robot; both names are used for
+the same model. You find the model ID in the output of the token extractor (see below). If you have the same model
 with another firmware, a short note in an issue (works / does not work) helps.
 
 ## Requirements
@@ -360,9 +372,10 @@ cards:
 
 ## Data updates
 
-The integration polls the robot locally: every 5 s while cleaning, returning or under remote control,
-every 30 s in the dock, and every 5 s in the dock while there is area to empty (to notice the removal
-of the dust bin). To update more often, call `homeassistant.update_entity` from an automation. Short
+The integration polls the robot locally: every 5 s while cleaning, returning or under remote control and
+every 30 s in the dock. In the dock it polls every 5 s while "Dust bin full" or the water tank hint is on, and
+during the first 30 minutes after docking when there is area to empty, so that the removal of the bin is
+noticed. If you empty the bin outside these times, press *Dust bin: confirm emptied*. To update more often, call `homeassistant.update_entity` from an automation. Short
 Wi-Fi dropouts are tolerated: the last values stay for up to 1 minute (5 minutes in the dock) before
 entities become unavailable.
 
@@ -379,6 +392,7 @@ Changes per version: [CHANGELOG](custom_components/viomi_local/CHANGELOG.md).
 | Problem | What to check |
 |---|---|
 | Setup says "No response from the robot" | IP address correct and the robot online in the app; Home Assistant can reach UDP port 54321 (no VLAN or firewall in between, no guest Wi-Fi with client isolation). |
+| Home Assistant asks for a new token (repair / "Reconfigure required") | The robot answered but rejected every request for 10 minutes, usually after a reset or pairing it again in the app. Read the token again with the extractor and enter it. |
 | Setup says "The robot responds but rejects the token" | Token freshly from the extractor; it changes after a reset or new pairing. 32 characters, 0–9 and a–f only. |
 | Entities become unavailable now and then | The robot drops off Wi-Fi in the dock for a few minutes; the vacuum attribute `connection_outages_today` counts this. Short dropouts are bridged automatically. |
 | No rooms for room cleaning | Inactive schedules with every room are missing in the app (see Requirements). After changes in the app, wait up to 6 hours or reload the entry. |

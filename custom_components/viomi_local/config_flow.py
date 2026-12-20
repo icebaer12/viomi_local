@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping
 from typing import Any
 
 import voluptuous as vol
@@ -175,6 +176,44 @@ class ViomiConfigFlow(ConfigFlow, domain=DOMAIN):
             step_id="reconfigure",
             data_schema=self.add_suggested_values_to_schema(schema, suggested),
             description_placeholders={"name": entry.title, "host": entry.data[CONF_HOST]},
+            errors=errors,
+        )
+
+    async def async_step_reauth(self, entry_data: Mapping[str, Any]) -> ConfigFlowResult:
+        """The robot answers but rejects the token (e.g. after a reset or pairing it again)."""
+        return await self.async_step_reauth_confirm()
+
+    async def async_step_reauth_confirm(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        entry = self._get_reauth_entry()
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            try:
+                token = parse_token(user_input[CONF_TOKEN])
+            except ValueError:
+                errors[CONF_TOKEN] = "invalid_token_format"
+            else:
+                try:
+                    did, info = await _validate(self.hass, entry.data[CONF_HOST], token)
+                except CannotConnect:
+                    errors["base"] = "cannot_connect"
+                except InvalidToken:
+                    errors["base"] = "invalid_token"
+                except Exception:  # noqa: BLE001
+                    _LOGGER.exception("Unexpected error while checking the new token")
+                    errors["base"] = "unknown"
+                else:
+                    if info.get("model") not in SUPPORTED_MODELS:
+                        errors["base"] = "unsupported_model"
+                    else:
+                        await self.async_set_unique_id(str(did))
+                        self._abort_if_unique_id_mismatch(reason="wrong_device")
+                        return self.async_update_reload_and_abort(
+                            entry, data_updates={CONF_TOKEN: token.hex()})
+
+        return self.async_show_form(
+            step_id="reauth_confirm",
+            data_schema=vol.Schema(_token_field(required=True)),
+            description_placeholders={"name": entry.title},
             errors=errors,
         )
 

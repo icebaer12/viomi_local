@@ -31,6 +31,10 @@ SELECTS = (
 )
 
 
+# one command at a time: the robot handles requests one by one
+PARALLEL_UPDATES = 1
+
+
 async def async_setup_entry(
     hass: HomeAssistant, entry: ViomiConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:

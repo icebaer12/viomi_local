@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 DOMAIN = "viomi_local"
-VERSION = "0.4.2"
+VERSION = "0.5.0"
 
 SUPPORTED_MODELS = ("viomi.vacuum.v8",)
 DEFAULT_NAME = "Viomi V8"
@@ -26,7 +26,10 @@ DEFAULT_CHARGE_WATCH = True
 
 SCAN_ACTIVE = 5  # s, cleaning/paused/returning/remote control (fixed, quality scale rule appropriate-polling)
 SCAN_DOCKED = 30  # s, docked/idle
-SCAN_BIN_WATCH = 5  # s, docked while area was cleaned since the last emptying
+SCAN_BIN_WATCH = 5  # s, docked: bin full, water tank hint, or shortly after docking with area to empty
+BIN_WATCH_AFTER_DOCK = 1800  # s after docking with faster polling (the bin is usually emptied then)
+TOKEN_FAIL_AFTER = 600  # s of 'reachable but no answer' before asking for a new token
+TOKEN_FAIL_MIN_ATTEMPTS = 5
 DEFAULT_MIN_CLEANING_MIN = 5
 DEFAULT_BIN_THRESHOLD = 25.0
 DEFAULT_BIN_THRESHOLD_COMBO = 15.0

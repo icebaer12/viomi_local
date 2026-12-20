@@ -1,0 +1,46 @@
+name: Test report
+description: Tell me whether the integration works with your robot (also when everything works).
+labels: [test report]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for testing! **Never post your token, IP address, Wi-Fi name or the "Map Card (YAML)".**
+  - type: dropdown
+    id: result
+    attributes:
+      label: Result
+      options:
+        - Everything I tried works
+        - Works with problems (details below)
+        - Does not work
+    validations:
+      required: true
+  - type: input
+    id: model
+    attributes:
+      label: Type code and firmware
+      description: Type code from the label under the robot; firmware from the device page in Home Assistant.
+      placeholder: "STYTJ02YM, 3.5.3_0017"
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Integration and Home Assistant version
+      placeholder: "0.5.0, 2026.12.2"
+  - type: checkboxes
+    id: tried
+    attributes:
+      label: What did you try?
+      options:
+        - label: Start, pause, return to dock
+        - label: Room cleaning (rooms from the app schedules)
+        - label: Map image with calibration and room assignment
+        - label: Viomi Map / Viomi Remote cards
+        - label: Dust bin / consumable sensors
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes
+      description: Anything that worked differently than described, or ideas.

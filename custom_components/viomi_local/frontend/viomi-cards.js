@@ -17,7 +17,7 @@
  *   Touch and drag: up = forward, down = backward, left/right = turn; release = stop.
  *   The gamepad icon lights up in remote control mode; tapping it ends the mode.
  */
-const CARD_VERSION = "0.4.2";
+const CARD_VERSION = "0.5.0";
 const HAPTICS = ["off", "light", "medium", "heavy"];
 const DEADZONE = 0.25; // share of the radius without a drive command
 const HYSTERESIS = 12; // degrees: a direction stays until 45° + 12° outside its sector

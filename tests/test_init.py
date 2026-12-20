@@ -10,9 +10,10 @@ from homeassistant.core import HomeAssistant
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant.common import MockConfigEntry
 
+from custom_components import viomi_local
 from custom_components.viomi_local import async_migrate_entry
-from custom_components.viomi_local.const import DOMAIN
-from custom_components.viomi_local.miio import MiioTimeout
+from custom_components.viomi_local.const import DOMAIN, TOKEN_FAIL_AFTER
+from custom_components.viomi_local.miio import MiioNoReply, MiioTimeout
 
 from .conftest import DEVICE_ID, HOST, TOKEN
 
@@ -58,3 +59,22 @@ async def test_migration_refuses_newer_major_version(hass: HomeAssistant) -> Non
     entry = MockConfigEntry(domain=DOMAIN, data={CONF_HOST: HOST, CONF_TOKEN: TOKEN}, version=2)
     entry.add_to_hass(hass)
     assert not await async_migrate_entry(hass, entry)
+
+
+async def test_setup_wrong_token_asks_for_token_after_a_while(hass: HomeAssistant, entry: MockConfigEntry) -> None:
+    """Reachable but no answer: retry first, ask for the token after TOKEN_FAIL_AFTER."""
+    client = MagicMock()
+    client.info.side_effect = MiioNoReply("No answer to miIO.info")
+    with patch("custom_components.viomi_local.MiioClient", return_value=client):
+        await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        assert entry.state is ConfigEntryState.SETUP_RETRY
+        assert entry.entry_id in viomi_local._TOKEN_SUSPECT
+
+        viomi_local._TOKEN_SUSPECT[entry.entry_id] -= TOKEN_FAIL_AFTER + 1
+        await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+    assert entry.state is ConfigEntryState.SETUP_ERROR
+    flows = hass.config_entries.flow.async_progress_by_handler(DOMAIN)
+    assert any(f["context"]["source"] == "reauth" for f in flows)
+    assert entry.entry_id not in viomi_local._TOKEN_SUSPECT

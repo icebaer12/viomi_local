@@ -1,5 +1,17 @@
 # Changelog – Viomi Vacuum (Local)
 
+## 0.5.0 (unreleased) – Silver
+
+- New: when the robot stays reachable but rejects every request for 10 minutes (changed token, e.g. after a
+  reset), Home Assistant asks for the new token (reauthentication). A wrong token during setup is retried
+  first and also leads to the token query after 10 minutes.
+- Changed: polling in the dock every 5 s only while "Dust bin full" or the water tank hint is on, or during
+  the first 30 minutes after docking with area to empty; otherwise every 30 s (before: 5 s whenever there was
+  area to empty).
+- Faster setup: the map image is prepared in the background after the setup.
+- Each platform sets the number of parallel updates (read-only 0, controls 1).
+- README: testers wanted, type code STYJ02YM, other community projects, polling, token troubleshooting.
+
 ## 0.4.2 (2026-12-20)
 
 - Fixed: "Updating state for image.…_map took 0.7 seconds". The map image entity no longer computes its

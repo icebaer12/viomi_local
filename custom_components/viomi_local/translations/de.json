@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Viomi-Saugroboter (lokal)",
-        "description": "Mi Robot Vacuum-Mop P (STYTJ02YM, viomi.vacuum.v8) direkt im WLAN verbinden, ohne Cloud.",
+        "description": "Mi Robot Vacuum-Mop P (STYTJ02YM / STYJ02YM, viomi.vacuum.v8) direkt im WLAN verbinden, ohne Cloud.",
         "data": {
           "host": "IP-Adresse",
           "token": "Token"
@@ -24,6 +24,16 @@
           "host": "Am besten im Router fest vergeben",
           "token": "Leer lassen = bisherigen Token behalten"
         }
+      },
+      "reauth_confirm": {
+        "title": "Neues Token für {name}",
+        "description": "Der Roboter antwortet, akzeptiert sein Token aber nicht mehr, z. B. nach einem Zurücksetzen oder erneuten Koppeln in der App. Gib das aktuelle Token ein.",
+        "data": {
+          "token": "Token"
+        },
+        "data_description": {
+          "token": "32 Hex-Zeichen (0-9, a-f), mit dem Token-Extractor neu auslesen"
+        }
       }
     },
     "error": {
@@ -38,7 +48,8 @@
       "reconfigure_successful": "Gespeichert. Die Integration verbindet sich mit der neuen Adresse.",
       "wrong_device": "Unter dieser Adresse antwortet ein anderer Roboter als der eingerichtete.",
       "cannot_connect": "Keine Antwort vom Roboter.",
-      "not_supported": "Kein eingerichteter Viomi-Roboter."
+      "not_supported": "Kein eingerichteter Viomi-Roboter.",
+      "reauth_successful": "Gespeichert. Die Integration verbindet sich mit dem neuen Token."
     }
   },
   "options": {
@@ -516,6 +527,12 @@
     },
     "no_region_here": {
       "message": "An dieser Stelle liegt keine Raumfläche. Bitte mitten in einen Raum tippen."
+    },
+    "token_rejected": {
+      "message": "Der Roboter antwortet, akzeptiert das Token aber nicht mehr. Bitte das neue Token eingeben."
+    },
+    "no_reply": {
+      "message": "Der Roboter ist erreichbar, beantwortet aber keine Anfragen. Hält das an, hat sich vermutlich das Token geändert."
     }
   }
 }

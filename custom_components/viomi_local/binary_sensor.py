@@ -46,6 +46,10 @@ BINARY_SENSORS = (
 )
 
 
+# data comes from the coordinator; no limit needed
+PARALLEL_UPDATES = 0
+
+
 async def async_setup_entry(
     hass: HomeAssistant, entry: ViomiConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:

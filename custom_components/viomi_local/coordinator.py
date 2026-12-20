@@ -16,7 +16,7 @@ from pathlib import Path
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_HOST, CONF_TOKEN
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.event import async_call_later, async_track_time_change
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
@@ -59,11 +59,14 @@ from .const import (
     SCAN_ACTIVE,
     SCAN_BIN_WATCH,
     SCAN_DOCKED,
+    BIN_WATCH_AFTER_DOCK,
+    TOKEN_FAIL_AFTER,
+    TOKEN_FAIL_MIN_ATTEMPTS,
     START_VERIFY_SECONDS,
 )
 from .logic import ChargeWatch, Persisted, Tracker, Voice
 from .mapping import MapData, load_background, prepare_view, segment_rooms, spin_spot
-from .miio import MiioClient, MiioDeviceError, MiioError
+from .miio import MiioClient, MiioDeviceError, MiioError, MiioNoReply, MiioTokenError
 from .parsing import (
     ACTIVE_RUN_STATES,
     CLEANING_RUN_STATES,
@@ -138,6 +141,10 @@ class ViomiCoordinator(DataUpdateCoordinator[ViomiState]):
         self._last_rooms: float | None = None
         self._failures = 0
         self._fail_since: float | None = None  # monotonic, first failed attempt of the current series
+        self._token_suspect_since: float | None = None  # reachable but no answer (wrong token?) since
+        self._token_suspect_count = 0
+        self._docked_at: float | None = None  # monotonic, when the robot docked (None: unknown or not docked)
+        self._dock_prev_rs: int | None = None
         self.outages_today = 0  # dropouts since midnight (diagnostics)
         self._outage_day = None
         self._session_listeners: list[Callable[[dict], None]] = []
@@ -157,19 +164,32 @@ class ViomiCoordinator(DataUpdateCoordinator[ViomiState]):
             setattr(self.persisted, key, value)
         map_data = await self._map_store.async_load()
         self.map = await self.hass.async_add_executor_job(MapData.from_dict, map_data)
-        meta = self.map.background_meta
-        if meta:
-            try:
-                img, regions = await self.hass.async_add_executor_job(self._load_background_file, meta)
-            except (OSError, ValueError) as err:
-                # no str(err): it may contain the full path of the configuration folder
-                _LOGGER.warning("Could not load the map image (%s), please upload it again",
-                                getattr(err, "strerror", None) or type(err).__name__)
-                img, meta, regions = None, None, None
-            self.map.set_background(img, meta, keep_calibration=img is not None, regions=regions)
+        if self.map.background_meta:
+            # the map image is prepared after the setup so that Home Assistant does not wait for it
+            self.config_entry.async_create_background_task(
+                self.hass, self._async_load_background(), "viomi_local map image")
         self.config_entry.async_on_unload(
             async_track_time_change(self.hass, self._midnight, hour=0, minute=0, second=5)
         )
+
+    async def _async_load_background(self) -> None:
+        stored = self.map.background_meta
+        if not stored:
+            return
+        start = time.monotonic()
+        try:
+            img, regions = await self.hass.async_add_executor_job(self._load_background_file, stored)
+            meta = stored
+        except (OSError, ValueError) as err:
+            # no str(err): it may contain the full path of the configuration folder
+            _LOGGER.warning("Could not load the map image (%s), please upload it again",
+                            getattr(err, "strerror", None) or type(err).__name__)
+            img, meta, regions = None, None, None
+        if self.map.background_meta is not stored:
+            return  # replaced or removed in the meantime (options)
+        self.map.set_background(img, meta, keep_calibration=img is not None, regions=regions)
+        _LOGGER.debug("Map image loaded in %.2f s", time.monotonic() - start)
+        self._map_changed()
 
     @callback
     def _midnight(self, _now) -> None:
@@ -226,6 +246,7 @@ class ViomiCoordinator(DataUpdateCoordinator[ViomiState]):
             state = await self.hass.async_add_executor_job(self._fetch)
         except (MiioError, ValueError, OSError) as err:
             now = time.monotonic()
+            self._check_token(err, now)
             self._failures += 1
             if self._fail_since is None:
                 self._fail_since = now
@@ -246,6 +267,8 @@ class ViomiCoordinator(DataUpdateCoordinator[ViomiState]):
                           self._failures, time.monotonic() - (self._fail_since or time.monotonic()))
         self._failures = 0
         self._fail_since = None
+        self._token_suspect_since = None
+        self._token_suspect_count = 0
 
         session_before = self.tracker.session
         finished, dirty = self.tracker.update(state.props, dt_util.now())
@@ -261,9 +284,16 @@ class ViomiCoordinator(DataUpdateCoordinator[ViomiState]):
         self._auto_voice(state.props)
 
         rs = state.run_state
+        now = time.monotonic()
+        if rs == 5:
+            if self._dock_prev_rs is not None and self._dock_prev_rs != 5:
+                self._docked_at = now  # just docked (unknown after a restart in the dock)
+        else:
+            self._docked_at = None
+        self._dock_prev_rs = rs
         if rs in ACTIVE_RUN_STATES or is_remote(state.props):
             interval = self.scan_active
-        elif rs == 5 and (self.persisted.area_since_empty > 0 or self.persisted.mop_remove):
+        elif rs == 5 and self._watch_bin(now):
             interval = min(SCAN_BIN_WATCH, self.scan_docked)  # do not miss the removal of the bin
         else:
             interval = self.scan_docked
@@ -273,6 +303,26 @@ class ViomiCoordinator(DataUpdateCoordinator[ViomiState]):
         self.update_interval = timedelta(seconds=interval)
         self._ensure_position_loop()
         return state
+
+    def _watch_bin(self, now: float) -> bool:
+        """Poll faster in the dock only when the bin (or the water tank) is likely to be removed."""
+        p = self.persisted
+        if p.bin_full or p.mop_remove:
+            return True
+        return (p.area_since_empty > 0 and self._docked_at is not None
+                and now - self._docked_at < BIN_WATCH_AFTER_DOCK)
+
+    def _check_token(self, err: Exception, now: float) -> None:
+        """Ask for a new token when the robot stays reachable but answers no request for a long time."""
+        if not isinstance(err, (MiioNoReply, MiioTokenError)):
+            self._token_suspect_since, self._token_suspect_count = None, 0  # offline: not a token problem
+            return
+        if self._token_suspect_since is None:
+            self._token_suspect_since = now
+        self._token_suspect_count += 1
+        if (now - self._token_suspect_since >= TOKEN_FAIL_AFTER
+                and self._token_suspect_count >= TOKEN_FAIL_MIN_ATTEMPTS):
+            raise ConfigEntryAuthFailed(translation_domain=DOMAIN, translation_key="token_rejected") from err
 
     def _count_outage(self) -> None:
         today = dt_util.now().date()

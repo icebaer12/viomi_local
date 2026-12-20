@@ -29,6 +29,14 @@ class MiioTimeout(MiioError):
     """No answer within the timeout."""
 
 
+class MiioNoReply(MiioTimeout):
+    """The robot answers hello (reachable) but not the encrypted request: usually a wrong token."""
+
+
+class MiioTokenError(MiioError):
+    """The answer cannot be verified or decrypted with the token."""
+
+
 class MiioDeviceError(MiioError):
     """The device answered with an error object."""
 
@@ -67,7 +75,7 @@ class MiioClient:
         try:
             return unpadder.update(plain) + unpadder.finalize()
         except ValueError as err:
-            raise MiioError("Decryption failed (wrong token?)") from err
+            raise MiioTokenError("Decryption failed (wrong token?)") from err
 
     # -- Transport -----------------------------------------------------------
     def _socket(self) -> socket.socket:
@@ -128,7 +136,7 @@ class MiioClient:
             raise MiioError("Invalid packet header")
         enc = data[32:]
         if hashlib.md5(data[:16] + self.token + enc).digest() != data[16:32]:
-            raise MiioError("Checksum mismatch (wrong token?)")
+            raise MiioTokenError("Checksum mismatch (wrong token?)")
         plain = self._decrypt(enc).rstrip(b"\x00")
         return json.loads(plain.decode("utf-8", errors="replace"))
 
@@ -176,7 +184,8 @@ class MiioClient:
                     continue
                 raise MiioDeviceError(method, err)
             return resp.get("result")
-        raise MiioTimeout(f"No answer to {method}")
+        # every timeout was followed by a successful hello: reachable, but the request is not answered
+        raise MiioNoReply(f"No answer to {method}")
 
     def info(self) -> dict:
         result = self.send("miIO.info", [])

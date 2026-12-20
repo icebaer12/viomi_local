@@ -183,6 +183,64 @@ async def test_reconfigure_wrong_device(
     assert entry.data[CONF_HOST] == HOST
 
 
+# -- reauthentication -------------------------------------------------------------------------
+
+async def test_reauth(hass: HomeAssistant, entry: MockConfigEntry, mock_validate: AsyncMock) -> None:
+    new_token = bytes(range(32, 48)).hex()
+    result = await entry.start_reauth_flow(hass)
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "reauth_confirm"
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {CONF_TOKEN: new_token})
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reauth_successful"
+    assert entry.data == {CONF_HOST: HOST, CONF_TOKEN: new_token}
+    assert mock_validate.call_args.args[1] == HOST
+
+
+@pytest.mark.parametrize(
+    ("side_effect", "return_value", "errors"),
+    [
+        (cf.CannotConnect, None, {"base": "cannot_connect"}),
+        (cf.InvalidToken, None, {"base": "invalid_token"}),
+        (RuntimeError, None, {"base": "unknown"}),
+        (None, (DEVICE_ID, {"model": "viomi.vacuum.v7"}), {"base": "unsupported_model"}),
+    ],
+)
+async def test_reauth_errors_recover(
+    hass: HomeAssistant, entry: MockConfigEntry, mock_validate: AsyncMock, side_effect, return_value, errors
+) -> None:
+    result = await entry.start_reauth_flow(hass)
+    mock_validate.side_effect = side_effect
+    if return_value is not None:
+        mock_validate.return_value = return_value
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {CONF_TOKEN: TOKEN})
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == errors
+
+    mock_validate.side_effect = None
+    mock_validate.return_value = (DEVICE_ID, dict(INFO))
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {CONF_TOKEN: TOKEN})
+    assert result["reason"] == "reauth_successful"
+
+
+async def test_reauth_invalid_token_format(
+    hass: HomeAssistant, entry: MockConfigEntry, mock_validate: AsyncMock
+) -> None:
+    result = await entry.start_reauth_flow(hass)
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {CONF_TOKEN: "abc"})
+    assert result["errors"] == {CONF_TOKEN: "invalid_token_format"}
+    mock_validate.assert_not_called()
+
+
+async def test_reauth_wrong_device(hass: HomeAssistant, entry: MockConfigEntry, mock_validate: AsyncMock) -> None:
+    mock_validate.return_value = (DEVICE_ID + 1, dict(INFO))
+    result = await entry.start_reauth_flow(hass)
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {CONF_TOKEN: TOKEN})
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "wrong_device"
+    assert entry.data[CONF_TOKEN] == TOKEN
+
+
 # -- DHCP -------------------------------------------------------------------------------------
 
 def _dhcp(ip: str) -> DhcpServiceInfo:
