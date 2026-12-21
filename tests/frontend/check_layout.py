@@ -50,9 +50,11 @@ const STATUS=__STATUS__;
 const map={state:"2026-12-20T10:00:00+00:00",attributes:Object.assign(__ATTRS__,{entity_picture:"/map.png?token=x"})};
 window.hass={language:"__LANG__",
  states:{"vacuum.v":{state:"cleaning",attributes:{friendly_name:"Viomi V8"}},"image.v_map":map,
-   "sensor.v_battery":{state:"78",attributes:{device_class:"battery"}},"sensor.v_room":{state:"Living room",attributes:{room_id:11}}},
+   "sensor.v_battery":{state:"78",attributes:{device_class:"battery"}},"sensor.v_room":{state:"Living room",attributes:{room_id:11}},
+   "switch.v_repeat":{state:"on",attributes:{}}},
  entities:{"vacuum.v":{platform:"viomi_local",device_id:"d"},"image.v_map":{platform:"viomi_local",device_id:"d"},
-   "sensor.v_battery":{platform:"viomi_local",device_id:"d"},"sensor.v_room":{platform:"viomi_local",device_id:"d",translation_key:"current_room"}},
+   "sensor.v_battery":{platform:"viomi_local",device_id:"d"},"sensor.v_room":{platform:"viomi_local",device_id:"d",translation_key:"current_room"},
+   "switch.v_repeat":{platform:"viomi_local",device_id:"d",translation_key:"repeat_cleaning"}},
  formatEntityState:(s)=>STATUS[s.state]||s.state, callService:()=>Promise.resolve()};
 function setVac(state){window.hass.states["vacuum.v"]={state,attributes:{friendly_name:"Viomi V8"}};
  window.hass.states["sensor.v_room"]=state==="docked"?{state:"unknown",attributes:{}}:{state:"Living room",attributes:{room_id:11}};push();}
@@ -187,6 +189,8 @@ def check_page(browser, base: str, lang: str, width: int) -> list[str]:
     page.mouse.down()
     page.mouse.move(x + 120, y + 300, steps=4)
     page.mouse.up()
+    page.evaluate(f"{root}.querySelector('[data-pass=\"0\"]').click()")
+    page.evaluate(f"{root}.querySelector('[data-pass=\"0\"]').click()")
     page.wait_for_timeout(80)
     check("zone")
     click("[data-pick=point]")
