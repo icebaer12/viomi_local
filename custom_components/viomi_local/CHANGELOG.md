@@ -1,6 +1,6 @@
 # Changelog – Viomi Vacuum (Local)
 
-## 0.6.0 (unreleased) – Zones and spot cleaning
+## 0.6.0 (2026-12-21) – Zones and spot cleaning
 
 0.6.0 includes 0.5.0, which had no release of its own.
 
@@ -33,7 +33,7 @@
 - README: new demo screenshots in the look of the app and of Home Assistant, zone and spot mode, kept vs. saved
   zones, what to expect from zones, Map Card export as an option.
 
-## 0.5.0 (unreleased) – Silver
+## 0.5.0 (included in 0.6.0) – Silver
 
 - New: when the robot stays reachable but rejects every request for 10 minutes (changed token, e.g. after a
   reset), Home Assistant asks for the new token (reauthentication). A wrong token during setup is retried

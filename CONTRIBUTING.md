@@ -5,7 +5,7 @@ Thanks for helping! Bug reports, test results with other firmware versions and p
 ## Issues
 
 Use the templates. Never post your token, IP address, Wi-Fi name or the *Map Card (YAML)* (it contains your
-floor plan). For bugs, attach the debug log and the `data` block of the diagnostics.
+floor plan, room names and saved zones and spots). For bugs, attach the debug log and the `data` block of the diagnostics.
 Security problems: see [SECURITY.md](SECURITY.md).
 
 ## Pull requests

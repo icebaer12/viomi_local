@@ -6,7 +6,7 @@ body:
     attributes:
       value: |
         Thanks for reporting! **Never post your token, IP address, Wi-Fi name or the "Map Card (YAML)"**
-        (it contains your floor plan). The integration's logs and diagnostics contain none of these,
+        (it contains your floor plan, room names and saved zones and spots). The integration's logs and diagnostics contain none of these,
         but please check what you paste.
   - type: input
     id: version
