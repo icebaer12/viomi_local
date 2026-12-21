@@ -11,6 +11,17 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+# habluetooth removed util.recover_adapter, which pytest-homeassistant still patches in every test
+# (not used by this integration). Provide it until the test package catches up.
+try:
+    import habluetooth.util as _hb_util
+
+    if not hasattr(_hb_util, "recover_adapter"):
+        _hb_util.recover_adapter = lambda *args, **kwargs: None
+except ImportError:  # pragma: no cover
+    pass
+
+
 from homeassistant.const import CONF_HOST, CONF_TOKEN
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant.common import MockConfigEntry
