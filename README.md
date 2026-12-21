@@ -307,7 +307,7 @@ calibrated map):
 
 | Zone: drag a rectangle | Spot: tap a point to clean around it |
 |:---:|:---:|
-| ![Viomi Map card in zone mode with a drawn zone and a saved zone](https://raw.githubusercontent.com/icebaer12/viomi_local/main/docs/images/map-card-zone.png) | ![Viomi Map card in point mode with a target and a saved point](https://raw.githubusercontent.com/icebaer12/viomi_local/main/docs/images/map-card-point.png) |
+| ![Viomi Map card in zone mode with a drawn zone and a saved zone](https://raw.githubusercontent.com/icebaer12/viomi_local/main/docs/images/map-card-zone.png) | ![Viomi Map card in spot mode with a spot and a saved spot](https://raw.githubusercontent.com/icebaer12/viomi_local/main/docs/images/map-card-point.png) |
 
 The pencil opens calibration, room assignment and *Map Card (YAML)*. *Map Card (YAML)* creates a complete configuration for the
 [Xiaomi Vacuum Map Card](https://github.com/PiotrMachowski/lovelace-xiaomi-vacuum-map-card).
