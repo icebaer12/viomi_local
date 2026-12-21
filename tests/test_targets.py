@@ -21,6 +21,11 @@ from .test_integration import VACUUM, call, eid, obj, refresh, settle
 KITCHEN = [[-1.0, 0.5, 0.8, 2.0]]
 
 
+def commands(robot):
+    """Commands sent to the robot, without the reads of the background polling."""
+    return [c for c in robot.calls if not c[0].startswith("get_")]
+
+
 def target_entity(hass: HomeAssistant, coordinator, name: str) -> str | None:
     target = next(t for t in coordinator.persisted.targets if t["name"] == name)
     return er.async_get(hass).async_get_entity_id("button", DOMAIN, f"{DEVICE_ID}_target_{target['id']}")
@@ -39,13 +44,13 @@ async def test_clean_zone_pause_resume_stop(hass: HomeAssistant, coordinator, ro
     assert hass.states.get(eid(hass, "sensor", "status")).state == "zone_cleaning"
     assert hass.states.get(VACUUM).state == "cleaning"
     await call(hass, "vacuum", "pause", VACUUM)
-    assert robot.calls[-1] == ("set_mode", [3, 3])
+    assert commands(robot)[-1] == ("set_mode", [3, 3])
     await refresh(hass, coordinator)
     await call(hass, "vacuum", "start", VACUUM)  # resumes the zone, not the whole home
-    assert ("set_mode", [3, 1]) in robot.calls[-6:]
+    assert ("set_mode", [3, 1]) == commands(robot)[-1]
     await refresh(hass, coordinator)
     await call(hass, "vacuum", "stop", VACUUM)
-    assert robot.calls[-1] == ("set_mode", [3, 0])
+    assert commands(robot)[-1] == ("set_mode", [3, 0])
     await settle(hass, robot, coordinator)
 
 
@@ -56,16 +61,16 @@ async def test_clean_spot_pause_resume_stop(hass: HomeAssistant, entry: MockConf
     await refresh(hass, coordinator)
     assert hass.states.get(eid(hass, "sensor", "status")).state == "spot_cleaning"
     await call(hass, "vacuum", "pause", VACUUM)
-    assert robot.calls[-1] == ("set_pointclean", [3, 1.23, -0.5])
+    assert commands(robot)[-1] == ("set_pointclean", [3, 1.23, -0.5])
     # the target survives a restart: start resumes the "go to"
     await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done()
     coordinator = entry.runtime_data
     await call(hass, "vacuum", "start", VACUUM)
-    assert ("set_pointclean", [1, 1.23, -0.5]) in robot.calls[-6:]
+    assert ("set_pointclean", [1, 1.23, -0.5]) == commands(robot)[-1]
     await refresh(hass, coordinator)
     await call(hass, "vacuum", "stop", VACUUM)
-    assert robot.calls[-1] == ("set_pointclean", [0, 0, 0])
+    assert commands(robot)[-1] == ("set_pointclean", [0, 0, 0])
     await settle(hass, robot, coordinator)
 
 
