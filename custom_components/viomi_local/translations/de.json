@@ -144,7 +144,7 @@
           "error": "Fehler",
           "unknown": "Unbekannt",
           "zone_cleaning": "Zonenreinigung",
-          "going_to_point": "Fährt zum Ziel"
+          "spot_cleaning": "Punktreinigung"
         }
       },
       "cleaned_area": {
@@ -338,8 +338,8 @@
       "clean_zone": {
         "name": "Zone reinigen: {name}"
       },
-      "go_to": {
-        "name": "Fahre zu: {name}"
+      "clean_spot": {
+        "name": "Punkt reinigen: {name}"
       }
     },
     "event": {
@@ -380,7 +380,7 @@
               "error": "Fehler",
               "unknown": "Unbekannt",
               "zone_cleaning": "Zonenreinigung",
-              "going_to_point": "Fährt zum Ziel"
+              "spot_cleaning": "Punktreinigung"
             }
           },
           "connection_outages_today": {
@@ -478,27 +478,9 @@
         }
       }
     },
-    "go_to": {
-      "name": "Fahre hierhin",
-      "description": "Fährt zu einem Punkt und reinigt dort.",
-      "fields": {
-        "x": {
-          "name": "X",
-          "description": "X-Koordinate."
-        },
-        "y": {
-          "name": "Y",
-          "description": "Y-Koordinate."
-        },
-        "coordinates": {
-          "name": "Koordinaten",
-          "description": "Meter im Koordinatensystem des Roboters (wie im Attribut position) oder Pixel des Kartenbilds."
-        }
-      }
-    },
     "save_target": {
       "name": "Zone oder Punkt speichern",
-      "description": "Speichert Zonen oder einen Punkt unter einem Namen. Dafür entsteht eine Taste; gleicher Name überschreibt.",
+      "description": "Speichert Zonen oder einen Punkt (Punktreinigung) unter einem Namen. Dafür entsteht eine Taste; gleicher Name überschreibt.",
       "fields": {
         "name": {
           "name": "Name",
@@ -533,6 +515,24 @@
         "name": {
           "name": "Name",
           "description": "Name der Zone oder des Punkts."
+        }
+      }
+    },
+    "clean_spot_at": {
+      "name": "Punkt reinigen",
+      "description": "Reinigt eine Fläche von etwa 1,5 × 1,5 m um einen Punkt: Der Roboter fährt zuerst ein Quadrat darum und reinigt dann innen.",
+      "fields": {
+        "x": {
+          "name": "X",
+          "description": "X-Koordinate."
+        },
+        "y": {
+          "name": "Y",
+          "description": "Y-Koordinate."
+        },
+        "coordinates": {
+          "name": "Koordinaten",
+          "description": "Meter im Koordinatensystem des Roboters (wie im Attribut position) oder Pixel des Kartenbilds."
         }
       }
     }

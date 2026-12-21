@@ -45,7 +45,7 @@ def test_error_key(err, key) -> None:
         ({"run_state": 3, "err_state": 2110}, "self_check"),
         ({"run_state": 6, "err_state": 0}, "cleaning"),
         ({"run_state": 3, "err_state": 0, "mode": 3}, "zone_cleaning"),
-        ({"run_state": 3, "err_state": 0, "mode": 4}, "going_to_point"),
+        ({"run_state": 3, "err_state": 0, "mode": 4}, "spot_cleaning"),
         ({"run_state": 4}, "returning"),
         ({"run_state": 2}, "paused"),
         ({"run_state": 0}, "idle"),
@@ -71,7 +71,7 @@ def test_zone_and_point_commands() -> None:
     assert cmds[0] == ("set_uploadmap", [1])
     assert cmds[1] == ("set_zone", [2, "0_0_-0.5_2.5_-0.5_0.5_1.0_0.5_1.0_2.5", "1_0_-0.5_2.5_-0.5_0.5_1.0_0.5_1.0_2.5"])
     assert cmds[2] == ("set_mode", [3, 1])
-    assert p.cmd_go_to(1.234, -0.5) == [("set_uploadmap", [0]), ("set_pointclean", [1, 1.23, -0.5])]
+    assert p.cmd_clean_spot(1.234, -0.5) == [("set_uploadmap", [0]), ("set_pointclean", [1, 1.23, -0.5])]
     zone_run, zone_paused = {"mode": 3, "run_state": 3}, {"mode": 3, "run_state": 2}
     point_run, point_paused = {"mode": 4, "run_state": 3}, {"mode": 4, "run_state": 2}
     assert p.cmd_pause(zone_run) == ("set_mode", [3, 3])

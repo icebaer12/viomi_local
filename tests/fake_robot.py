@@ -76,6 +76,9 @@ class FakeRobot:
             else:
                 p["run_state"] = 0
             return ["ok"]
+        if method == "set_uploadmap":
+            p.update(suction_grade=3, repeat_state=0)  # like the real robot: zone/spot mode resets settings
+            return ["ok"]
         if method == "set_zone":
             assert params[0] == len(params) - 1
             self.zones = list(params[1:])

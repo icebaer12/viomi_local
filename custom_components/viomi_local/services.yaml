@@ -125,7 +125,7 @@ clean_zone:
             - robot
             - map
 
-go_to:
+clean_spot_at:
   target:
     entity:
       integration: viomi_local

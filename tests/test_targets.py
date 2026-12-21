@@ -13,6 +13,7 @@ from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.viomi_local import diagnostics
 from custom_components.viomi_local.const import DOMAIN
+from custom_components.viomi_local.miio import MiioTimeout
 
 from .conftest import DEVICE_ID
 from .test_integration import VACUUM, call, eid, obj, refresh, settle
@@ -26,7 +27,12 @@ def target_entity(hass: HomeAssistant, coordinator, name: str) -> str | None:
 
 
 async def test_clean_zone_pause_resume_stop(hass: HomeAssistant, coordinator, robot) -> None:
+    robot.props.update(suction_grade=0, repeat_state=1)
+    await refresh(hass, coordinator)
     await call(hass, DOMAIN, "clean_zone", VACUUM, zones=KITCHEN, repeats=2)
+    # the settings reset by set_uploadmap are sent back, unchanged ones are not
+    assert robot.props["suction_grade"] == 0 and robot.props["repeat_state"] == 1
+    assert ("set_suction", [0]) in robot.calls and ("set_mop", [0]) not in robot.calls
     assert ("set_uploadmap", [1]) in robot.calls
     assert robot.zones == ["0_0_-1.0_2.0_-1.0_0.5_0.8_0.5_0.8_2.0", "1_0_-1.0_2.0_-1.0_0.5_0.8_0.5_0.8_2.0"]
     await refresh(hass, coordinator)
@@ -43,12 +49,12 @@ async def test_clean_zone_pause_resume_stop(hass: HomeAssistant, coordinator, ro
     await settle(hass, robot, coordinator)
 
 
-async def test_go_to_pause_resume_stop(hass: HomeAssistant, entry: MockConfigEntry, coordinator, robot) -> None:
-    await call(hass, DOMAIN, "go_to", VACUUM, x=1.234, y=-0.5)
+async def test_clean_spot_pause_resume_stop(hass: HomeAssistant, entry: MockConfigEntry, coordinator, robot) -> None:
+    await call(hass, DOMAIN, "clean_spot_at", VACUUM, x=1.234, y=-0.5)
     assert ("set_uploadmap", [0]) in robot.calls
     assert robot.point == [1.23, -0.5]
     await refresh(hass, coordinator)
-    assert hass.states.get(eid(hass, "sensor", "status")).state == "going_to_point"
+    assert hass.states.get(eid(hass, "sensor", "status")).state == "spot_cleaning"
     await call(hass, "vacuum", "pause", VACUUM)
     assert robot.calls[-1] == ("set_pointclean", [3, 1.23, -0.5])
     # the target survives a restart: start resumes the "go to"
@@ -60,6 +66,22 @@ async def test_go_to_pause_resume_stop(hass: HomeAssistant, entry: MockConfigEnt
     await refresh(hass, coordinator)
     await call(hass, "vacuum", "stop", VACUUM)
     assert robot.calls[-1] == ("set_pointclean", [0, 0, 0])
+    await settle(hass, robot, coordinator)
+
+
+async def test_restore_when_settings_cannot_be_read(hass: HomeAssistant, coordinator, robot) -> None:
+    real = robot.handle
+
+    def no_read(method, params):
+        if method == "get_prop" and params == ["suction_grade", "water_grade", "is_mop", "repeat_state"]:
+            raise MiioTimeout("x")
+        return real(method, params)
+
+    robot.handle = no_read
+    await call(hass, DOMAIN, "clean_spot_at", VACUUM, x=1, y=1)
+    sent = [c for c in robot.calls if c[0] in ("set_suction", "set_mop", "set_repeat")]
+    assert len(sent) == 4  # all four sent back blindly
+    robot.handle = real
     await settle(hass, robot, coordinator)
 
 
@@ -76,7 +98,7 @@ async def test_zone_errors(hass: HomeAssistant, coordinator, robot) -> None:
         assert err.value.translation_key == "zone_invalid"
     # map pixels without a map that knows metres <-> pixels
     with pytest.raises(ServiceValidationError) as err:
-        await call(hass, DOMAIN, "go_to", VACUUM, x=10, y=10, coordinates="map")
+        await call(hass, DOMAIN, "clean_spot_at", VACUUM, x=10, y=10, coordinates="map")
     assert err.value.translation_key == "map_not_calibrated"
     # the robot does not start
     robot.accept_start = False
@@ -88,7 +110,7 @@ async def test_zone_errors(hass: HomeAssistant, coordinator, robot) -> None:
     robot.props.update(is_mop=1, box_type=1)
     await refresh(hass, coordinator)
     with pytest.raises(ServiceValidationError) as err:
-        await call(hass, DOMAIN, "go_to", VACUUM, x=1, y=1)
+        await call(hass, DOMAIN, "clean_spot_at", VACUUM, x=1, y=1)
     assert err.value.translation_key == "water_tank_missing"
     await settle(hass, robot, coordinator)
 
@@ -136,7 +158,7 @@ async def test_saved_targets_and_buttons(hass: HomeAssistant, entry: MockConfigE
     await call(hass, DOMAIN, "save_target", VACUUM, name="Table", x=1.5, y=-0.8)
     await hass.async_block_till_done()
     point_button = target_entity(hass, c, "Table")
-    assert registry.async_get(point_button).translation_key == "go_to"
+    assert registry.async_get(point_button).translation_key == "clean_spot"
 
     await call(hass, "button", "press", zone_button)
     assert robot.zones == ["0_0_0.0_1.0_0.0_0.0_1.0_0.0_1.0_1.0"]

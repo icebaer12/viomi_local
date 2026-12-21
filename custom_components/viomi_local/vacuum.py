@@ -156,8 +156,8 @@ class ViomiVacuum(ViomiEntity, StateVacuumEntity):
     async def async_clean_zone(self, zones: list, repeats: int = 1, coordinates: str = COORD_ROBOT) -> None:
         await self.coordinator.async_clean_zones(zones, repeats, coordinates)
 
-    async def async_go_to(self, x: float, y: float, coordinates: str = COORD_ROBOT) -> None:
-        await self.coordinator.async_go_to(x, y, coordinates)
+    async def async_clean_spot_at(self, x: float, y: float, coordinates: str = COORD_ROBOT) -> None:
+        await self.coordinator.async_clean_spot_at(x, y, coordinates)
 
     async def async_save_target(self, name: str, zones: list | None = None, repeats: int = 1,
                                 x: float | None = None, y: float | None = None,

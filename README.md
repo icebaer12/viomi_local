@@ -8,7 +8,7 @@
 
 Local Home Assistant integration for the **Mi Robot Vacuum-Mop P** (STYTJ02YM / STYJ02YM, model `viomi.vacuum.v8`).
 It talks to the robot directly on your network over the miIO protocol, without the Xiaomi cloud: room
-and zone cleaning, "go to", a live map with rooms and trail, dashboard cards, consumables and dust bin
+and zone cleaning, spot cleaning, a live map with rooms and trail, dashboard cards, consumables and dust bin
 reminders. Set it up in the UI, configure the map in the card – no YAML or code needed.
 Other Viomi models with the same commands (`viomi.vacuum.v6`, `v7`, `v10`, `v13`) can be set up too, but
 are not tested yet (see [Supported devices](#supported-devices)).
@@ -61,8 +61,8 @@ or code. On top: a local map, dashboard cards and the Home Assistant quality sca
 
 - Vacuum entity: start, pause, stop, return to dock, locate, fan speed; room cleaning and
   area cleaning with Home Assistant areas (`vacuum.clean_area`).
-- **Zone cleaning** (up to 3 passes) and **go to a point**: draw a rectangle or tap a point on the map.
-  Saved zones and points become buttons ("Clean zone: Kitchen counter", "Go to: Dining table") for
+- **Zone cleaning** (up to 3 passes) and **spot cleaning** (about 1.5 × 1.5 m around a point): draw a rectangle or tap a
+  point on the map. Saved zones and spots become buttons ("Clean zone: Kitchen counter", "Clean spot: Dining table") for
   automations, voice assistants and other dashboards – without YAML.
 - Settings as entities: cleaning mode, suction level, water level, repeat cleaning, do not disturb,
   voice prompts and volume, "mute when docked".
@@ -158,8 +158,8 @@ address or the token later: integration entry → ⋮ → **Reconfigure** (leave
 | Option | Default | Description |
 |---|---|---|
 | Minimum cleaning duration | 5 min | Shorter runs (e.g. repositioning on the dock) do not count as a cleaning (cleanings today, event). Their area still counts for the dust bin. |
-| Dust bin full from (dust bin) | 25 m² | "Dust bin full" turns on once this much area was cleaned since the last emptying, with the dust bin installed. |
-| Dust bin full from (combo bin) | 15 m² | The same with the combo bin, whose dust compartment is about half the size. With the water tank alone no area is counted. |
+| Dust bin full from (dust bin) | 50 m² | "Dust bin full" turns on once this much area was cleaned since the last emptying, with the dust bin installed. |
+| Dust bin full from (combo bin) | 30 m² | The same with the combo bin, whose dust compartment is about half the size. With the water tank alone no area is counted. |
 | Mute when docked: delay | 15 s | Time after docking before "Voice: mute when docked" turns voice prompts off; the docking announcement still plays. 0 = immediately. |
 | Charging watch in dock | on | Turns on "Not charging in dock" when the robot has been docked for more than 10 min and the battery is below 95 % and not charging or dropping (dirty or shifted contacts). Off removes the sensor. |
 | Return to dock after remote control | on | Returns to the dock when the joystick has not been used for the delay below. Starting a cleaning or sending it home cancels the return. |
@@ -187,7 +187,7 @@ Entity IDs below assume the device name "Viomi V8" and English; yours may differ
 | Entity | Example ID | Notes |
 |---|---|---|
 | Vacuum | `vacuum.viomi_v8` | Start, pause, stop, return to dock, locate, fan speed, room and area cleaning. Attributes: `status` (detailed), `connection_outages_today` |
-| Activity | `sensor.viomi_v8_activity` | Docked and charging, docked and full, docked, cleaning, zone cleaning, going to point, self check, returning, paused, idle |
+| Activity | `sensor.viomi_v8_activity` | Docked and charging, docked and full, docked, cleaning, zone cleaning, spot cleaning, self check, returning, paused, idle |
 | Battery | `sensor.viomi_v8_battery` | % |
 | Cleaning area / Cleaning time | `sensor.viomi_v8_cleaning_area` | Of the current or last run |
 | Cleanings today | `sensor.viomi_v8_cleanings_today` | Runs longer than the minimum cleaning duration |
@@ -207,7 +207,7 @@ Entity IDs below assume the device name "Viomi V8" and English; yours may differ
 | Locate | `button.viomi_v8_locate` | The robot says where it is |
 | Dust bin: confirm emptied | `button.viomi_v8_dust_bin_confirm_emptied` | Resets the area since emptied |
 | Clean room: *room* | `button.viomi_v8_clean_room_kitchen` | One per room, **disabled by default** |
-| Clean zone: *name* / Go to: *name* | `button.viomi_v8_clean_zone_kitchen_counter` | One per saved zone or point; created when you save it in the card, removed when you delete it |
+| Clean zone: *name* / Clean spot: *name* | `button.viomi_v8_clean_zone_kitchen_counter` | One per saved zone or point; created when you save it in the card, removed when you delete it |
 | Cleaning finished | `event.viomi_v8_cleaning_finished` | Event data: `area`, `duration_min`, `wall_minutes`, `started`, `ended` |
 | Map | `image.viomi_v8_map` | Screenshot with trail, robot and dock |
 
@@ -221,7 +221,7 @@ Entity IDs below assume the device name "Viomi V8" and English; yours may differ
 | `viomi_local.calibrate_map` | Manage calibration points: `add_point` (with `x`, `y` in image pixels), `undo`, `redo`, `remove_point` (with `index`), `reset`, `set_dock`, `clear_dock` |
 | `viomi_local.map_room` | Assign the room region at `x`, `y` (image pixels) to a room; empty `room` removes the assignment |
 | `viomi_local.clean_zone` | Clean rectangles `zones: [[x1, y1, x2, y2], …]` with `repeats` 1–3 (at most 10 rectangles including repeats) |
-| `viomi_local.go_to` | Drive to `x`, `y` and clean there |
+| `viomi_local.clean_spot_at` | Spot cleaning: the robot drives a square of about 1.5 × 1.5 m around `x`, `y` and cleans inside |
 | `viomi_local.save_target` | Save `zones` (+ `repeats`) or a point `x`, `y` under a `name`; creates a button, the same name overwrites |
 | `viomi_local.delete_target` | Delete a saved zone or point by `name`, together with its button |
 
@@ -296,15 +296,16 @@ title: Vacuum
 haptic: heavy   # off | light | medium | heavy
 ```
 
-In **Viomi Map**, switch between **Rooms**, **Zone** and **Point** below the map (Zone and Point need a
+In **Viomi Map**, switch between **Rooms**, **Zone** and **Spot** below the map (Zone and Spot need a
 calibrated map):
 
 - *Rooms*: tap rooms to select them, then *Clean n rooms*.
 - *Zone*: drag one or more rectangles, choose 1–3 passes, then *Clean zone*. *Save* asks for a name and
   creates a button for it; saved zones appear dashed on the map and as chips (tap = clean, ✕ = delete).
-- *Point*: tap where the robot should go, then *Go here*, or *Save* it as a button.
+- *Spot*: tap a point, then *Clean here* (the robot cleans about 1.5 × 1.5 m around it), or *Save* it as a
+  button.
 
-| Zone: drag a rectangle | Point: tap where to go |
+| Zone: drag a rectangle | Spot: tap a point to clean around it |
 |:---:|:---:|
 | ![Viomi Map card in zone mode with a drawn zone and a saved zone](https://raw.githubusercontent.com/icebaer12/viomi_local/main/docs/images/map-card-zone.png) | ![Viomi Map card in point mode with a target and a saved point](https://raw.githubusercontent.com/icebaer12/viomi_local/main/docs/images/map-card-point.png) |
 

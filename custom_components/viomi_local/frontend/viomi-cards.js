@@ -54,8 +54,8 @@ const TEXT = {
     mapcard_private: "Enthält deinen Grundriss und deine Raumnamen – nicht öffentlich teilen.",
     tool_rooms: "Räume", tool_zone: "Zone", tool_point: "Punkt",
     step_zone: "Rechteck auf der Karte aufziehen. Mehrere Zonen sind möglich.",
-    step_point: "Auf die Karte tippen, wohin der Roboter fahren soll.",
-    clean_zones: (n) => `${n === 1 ? "Zone" : `${n} Zonen`} reinigen`, go_here: "Hierhin fahren",
+    step_point: "Auf die Karte tippen: Der Roboter reinigt etwa 1,5 × 1,5 m um den Punkt.",
+    clean_zones: (n) => `${n === 1 ? "Zone" : `${n} Zonen`} reinigen`, go_here: "Hier reinigen",
     save: "Speichern", discard: "Verwerfen", repeats: "Durchgänge:", saved: "Gespeichert:",
     save_name_zone: "Name für die Zone (z. B. „Küchenzeile“). Dafür entsteht eine Taste.",
     save_name_point: "Name für den Punkt (z. B. „Esstisch“). Dafür entsteht eine Taste.",
@@ -90,13 +90,13 @@ const TEXT = {
     mapcard_info: "Complete configuration for the Xiaomi Vacuum Map Card with the assigned rooms. Add card → manual → replace everything. Copy again after new assignments.",
     mapcard_empty: "No rooms assigned yet – the Map Card would have nothing to tap. Assign rooms first.",
     mapcard_private: "Contains your floor plan and room names – do not share publicly.",
-    tool_rooms: "Rooms", tool_zone: "Zone", tool_point: "Point",
+    tool_rooms: "Rooms", tool_zone: "Zone", tool_point: "Spot",
     step_zone: "Drag a rectangle on the map. Several zones are possible.",
-    step_point: "Tap the map where the robot should go.",
-    clean_zones: (n) => `Clean ${n === 1 ? "zone" : `${n} zones`}`, go_here: "Go here",
+    step_point: "Tap the map: the robot cleans about 1.5 × 1.5 m around the spot.",
+    clean_zones: (n) => `Clean ${n === 1 ? "zone" : `${n} zones`}`, go_here: "Clean here",
     save: "Save", discard: "Discard", repeats: "Passes:", saved: "Saved:",
     save_name_zone: "Name for the zone (e.g. 'Kitchen counter'). A button is created for it.",
-    save_name_point: "Name for the point (e.g. 'Dining table'). A button is created for it.",
+    save_name_point: "Name for the spot (e.g. 'Dining table'). A button is created for it.",
     confirm_delete: (n) => `Delete '${n}'? Its button is removed as well.`,
     zone_n: (n) => `Zone ${n}`, delete: "Delete",
   },
@@ -883,7 +883,7 @@ class ViomiMapCard extends HTMLElement {
     const data = zone ? { zones: this._zones.map((z) => [...z]), repeats: this._repeats, coordinates: "map" }
       : { x: this._point[0], y: this._point[1], coordinates: "map" };
     if (action === "run") {
-      this._call(zone ? "clean_zone" : "go_to", data);
+      this._call(zone ? "clean_zone" : "clean_spot_at", data);
       this._zones = [];
       this._point = null;
     }
@@ -901,7 +901,7 @@ class ViomiMapCard extends HTMLElement {
     if (!x) return;
     haptic("light");
     if (x.kind === "zone") this._call("clean_zone", { zones: x.zones_m, repeats: x.repeats || 1, coordinates: "robot" });
-    else this._call("go_to", { x: x.point_m[0], y: x.point_m[1], coordinates: "robot" });
+    else this._call("clean_spot_at", { x: x.point_m[0], y: x.point_m[1], coordinates: "robot" });
   }
 
   _deleteSaved(id) {

@@ -67,12 +67,12 @@ class ViomiBinEmptied(ViomiEntity, ButtonEntity):
 
 
 class ViomiTargetButton(ViomiEntity, ButtonEntity):
-    """Saved zone ("Clean zone: …") or point ("Go to: …")."""
+    """Saved zone ("Clean zone: …") or spot ("Clean spot: …")."""
 
     def __init__(self, coordinator: ViomiCoordinator, target: dict) -> None:
         super().__init__(coordinator, f"target_{target['id']}")
         self.target_id = target["id"]
-        self._attr_translation_key = "clean_zone" if target["kind"] == "zone" else "go_to"
+        self._attr_translation_key = "clean_zone" if target["kind"] == "zone" else "clean_spot"
         self._attr_translation_placeholders = {"name": target["name"]}
 
     async def async_press(self) -> None:

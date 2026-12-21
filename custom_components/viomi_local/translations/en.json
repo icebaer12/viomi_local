@@ -144,7 +144,7 @@
           "error": "Error",
           "unknown": "Unknown",
           "zone_cleaning": "Zone cleaning",
-          "going_to_point": "Going to point"
+          "spot_cleaning": "Spot cleaning"
         }
       },
       "cleaned_area": {
@@ -338,8 +338,8 @@
       "clean_zone": {
         "name": "Clean zone: {name}"
       },
-      "go_to": {
-        "name": "Go to: {name}"
+      "clean_spot": {
+        "name": "Clean spot: {name}"
       }
     },
     "event": {
@@ -380,7 +380,7 @@
               "error": "Error",
               "unknown": "Unknown",
               "zone_cleaning": "Zone cleaning",
-              "going_to_point": "Going to point"
+              "spot_cleaning": "Spot cleaning"
             }
           },
           "connection_outages_today": {
@@ -478,27 +478,9 @@
         }
       }
     },
-    "go_to": {
-      "name": "Go to",
-      "description": "Drives to a point and cleans there.",
-      "fields": {
-        "x": {
-          "name": "X",
-          "description": "X coordinate."
-        },
-        "y": {
-          "name": "Y",
-          "description": "Y coordinate."
-        },
-        "coordinates": {
-          "name": "Coordinates",
-          "description": "Metres in the robot's coordinate system (as in the position attribute) or pixels of the map image."
-        }
-      }
-    },
     "save_target": {
       "name": "Save zone or point",
-      "description": "Saves zones or a point under a name. A button is created for it; the same name overwrites.",
+      "description": "Saves zones or a spot under a name. A button is created for it; the same name overwrites.",
       "fields": {
         "name": {
           "name": "Name",
@@ -533,6 +515,24 @@
         "name": {
           "name": "Name",
           "description": "Name of the zone or point."
+        }
+      }
+    },
+    "clean_spot_at": {
+      "name": "Clean spot",
+      "description": "Cleans a spot of about 1.5 × 1.5 m around a point: the robot drives a square around it first, then cleans inside.",
+      "fields": {
+        "x": {
+          "name": "X",
+          "description": "X coordinate."
+        },
+        "y": {
+          "name": "Y",
+          "description": "Y coordinate."
+        },
+        "coordinates": {
+          "name": "Coordinates",
+          "description": "Metres in the robot's coordinate system (as in the position attribute) or pixels of the map image."
         }
       }
     }

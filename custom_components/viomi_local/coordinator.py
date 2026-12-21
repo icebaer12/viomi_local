@@ -10,6 +10,7 @@ import math
 import secrets
 import shutil
 import time
+from typing import Any
 from collections.abc import Callable
 from datetime import timedelta
 from pathlib import Path
@@ -89,7 +90,7 @@ from .parsing import (
     CLEAN_MODE,
     ViomiState,
     cmd_clean_rooms,
-    cmd_go_to,
+    cmd_clean_spot,
     cmd_pause,
     cmd_zones,
     cmd_start,
@@ -106,6 +107,15 @@ _LOGGER = logging.getLogger(__name__)
 STORE_VERSION = 1
 
 type ViomiConfigEntry = ConfigEntry[ViomiCoordinator]
+
+
+# settings the robot may reset with set_uploadmap (zone and spot cleaning) and the command that sets them
+RESTORE_AFTER_UPLOADMAP = (
+    ("suction_grade", "set_suction"),
+    ("water_grade", "set_suction"),
+    ("is_mop", "set_mop"),
+    ("repeat_state", "set_repeat"),
+)
 
 
 class ViomiCoordinator(DataUpdateCoordinator[ViomiState]):
@@ -842,22 +852,39 @@ class ViomiCoordinator(DataUpdateCoordinator[ViomiState]):
 
     async def _start_target(self, commands: list[tuple[str, list]]) -> None:
         await self._prepare_start()
-        for method, params in commands:
+        before = {prop: self.props.get(prop) for prop, _cmd in RESTORE_AFTER_UPLOADMAP}
+        await self._send(*commands[0])  # set_uploadmap: the robot resets some settings here (seen: suction)
+        await self._restore_settings(before)
+        for method, params in commands[1:]:
             await self._send(method, params)
         await self._verify_started()
         self._refresh_soon()
+
+    async def _restore_settings(self, before: dict[str, Any]) -> None:
+        """Send back every setting that changed (or all, when they cannot be read)."""
+        names = [prop for prop, _cmd in RESTORE_AFTER_UPLOADMAP]
+        try:
+            values = await self.hass.async_add_executor_job(
+                lambda: self.client.send("get_prop", names, timeout=COMMAND_TIMEOUT, retries=1))
+            now = dict(zip(names, values, strict=False))
+        except MiioError:
+            now = {}
+        for prop, cmd in RESTORE_AFTER_UPLOADMAP:
+            if before.get(prop) is not None and now.get(prop) != before[prop]:
+                _LOGGER.debug("Restoring %s after switching the map mode", prop)
+                await self._send(cmd, [before[prop]])
 
     async def async_clean_zones(self, zones: list, repeats: int = 1, coordinates: str = COORD_MAP) -> None:
         rects = self._zones_m(zones, coordinates)
         self._check_zone_count(rects, repeats)
         await self._start_target(cmd_zones(rects, repeats))
 
-    async def async_go_to(self, x: float, y: float, coordinates: str = COORD_MAP) -> None:
+    async def async_clean_spot_at(self, x: float, y: float, coordinates: str = COORD_MAP) -> None:
         point = self._to_m(x, y, coordinates)
         target = (round(point[0], 3), round(point[1], 3))
         self.persisted.point_target = list(target)  # stored: pause/resume also work after a restart
         self._save()
-        await self._start_target(cmd_go_to(*target))
+        await self._start_target(cmd_clean_spot(*target))
 
     # -- Saved zones and points (buttons) ----------------------------------------------
     @callback
@@ -926,7 +953,7 @@ class ViomiCoordinator(DataUpdateCoordinator[ViomiState]):
         if target["kind"] == "zone":
             await self.async_clean_zones(target["zones"], int(target.get("repeats", 1)), coordinates=COORD_ROBOT)
         else:
-            await self.async_go_to(target["point"][0], target["point"][1], coordinates=COORD_ROBOT)
+            await self.async_clean_spot_at(target["point"][0], target["point"][1], coordinates=COORD_ROBOT)
 
     async def async_return_home(self) -> None:
         self._cancel_auto_return()

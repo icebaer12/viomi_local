@@ -47,7 +47,7 @@ ERROR_CODES = {
 ERROR_OPTIONS = ["none", "unknown_error", *sorted(set(ERROR_CODES.values()))]
 STATUS_OPTIONS = [
     "docked_charging", "docked_full", "docked", "cleaning", "self_check", "returning",
-    "paused", "idle", "remote_control", "zone_cleaning", "going_to_point", "error", "unknown",
+    "paused", "idle", "remote_control", "zone_cleaning", "spot_cleaning", "error", "unknown",
 ]
 
 CLEAN_MODE = {0: "vacuum", 1: "vacuum_and_mop", 2: "mop"}  # field is_mop / command set_mop
@@ -103,7 +103,7 @@ def status_key(props: dict) -> str:
     if run_state in CLEANING_RUN_STATES:
         if err_state == 2110:
             return "self_check"
-        return {ZONE_MODE: "zone_cleaning", POINT_MODE: "going_to_point"}.get(props.get("mode"), "cleaning")
+        return {ZONE_MODE: "zone_cleaning", POINT_MODE: "spot_cleaning"}.get(props.get("mode"), "cleaning")
     if run_state == 4:
         return "returning"
     if run_state == 2:
@@ -150,7 +150,7 @@ def cmd_zones(zones: list[tuple[float, float, float, float]], repeats: int = 1) 
     return [("set_uploadmap", [1]), ("set_zone", [len(entries), *entries]), ("set_mode", [ZONE_MODE, 1])]
 
 
-def cmd_go_to(x: float, y: float) -> list[tuple[str, list]]:
+def cmd_clean_spot(x: float, y: float) -> list[tuple[str, list]]:
     """Drive to a point (metres) and clean there."""
     return [("set_uploadmap", [0]), ("set_pointclean", [1, _coord(x), _coord(y)])]
 

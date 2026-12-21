@@ -23,7 +23,7 @@ from .const import (
     SERVICE_CLEAN_ROOMS,
     SERVICE_CLEAN_ZONE,
     SERVICE_DELETE_TARGET,
-    SERVICE_GO_TO,
+    SERVICE_CLEAN_SPOT_AT,
     SERVICE_MAP_ROOM,
     SERVICE_MEASURE_POSITION,
     SERVICE_REMOTE_CONTROL,
@@ -74,13 +74,13 @@ def async_setup_services(hass: HomeAssistant) -> None:
             "async_clean_zone",
         ),
         (
-            SERVICE_GO_TO,
+            SERVICE_CLEAN_SPOT_AT,
             {
                 vol.Required("x"): vol.Coerce(float),
                 vol.Required("y"): vol.Coerce(float),
                 vol.Optional("coordinates", default=COORD_ROBOT): COORDINATES,
             },
-            "async_go_to",
+            "async_clean_spot_at",
         ),
         (
             SERVICE_SAVE_TARGET,
