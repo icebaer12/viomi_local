@@ -1,8 +1,10 @@
 # Changelog – Viomi Vacuum (Local)
 
-## 0.6.0 (unreleased) – Zones and points
+## 0.6.0 (unreleased) – Zones and spot cleaning
 
-- New: zone cleaning (rectangles, 1–3 passes) and spot cleaning (about 1.5 × 1.5 m around a point), in the
+0.6.0 includes 0.5.0, which had no release of its own.
+
+- New: zone cleaning (rectangles of at least 60 × 60 cm, up to 10 per run, 1–3 passes per zone) and spot cleaning (about 1.5 × 1.5 m around a point), in the
   Viomi Map card (switch Rooms / Zone / Spot below the map) and as actions `viomi_local.clean_zone` and
   `viomi_local.clean_spot_at`. Suction, water level, cleaning mode and repeat stay as set (the robot resets
   them when it switches to zone or spot mode; they are restored).
@@ -10,6 +12,12 @@
   automations, voice assistants and dashboards. Actions `viomi_local.save_target` and
   `viomi_local.delete_target`. Pause, resume and stop work for zones and points, also after a restart.
 - New: activity states "zone cleaning" and "spot cleaning".
+- Viomi Map card: drawn zones, the spot and the room selection stay while switching modes and after a run;
+  tap a zone chip to set its passes; "Repeat cleaning" switch below the map; zones and spots completely
+  outside the rooms are marked red and refused (also by the actions).
+- Viomi Map card: the map fills the card width; the new option `max_height` limits its height.
+- Map Card (YAML) export: also zone and spot modes and your saved zones and spots (`coordinates: robot_mm`).
+- Actions: passes per zone as a fifth value, `coordinates: robot_mm`.
 - Changed: default dust bin reminder 50 m² (dust bin) and 30 m² (combined bin); your own values stay.
 - New: the models `viomi.vacuum.v6`, `v7`, `v10` and `v13` (same miIO commands) can be set up after a note
   that they are not tested yet; test reports mark them as verified. Device name and model follow the robot.
@@ -18,11 +26,12 @@
   background and the hidden grey areas were painted in that colour. The background now comes from the whole
   screenshot. Upload the map image again to apply it.
 - Cards: buttons in a row have the same width and height (36 px), labels and chips sit on one line, the
-  Rooms / Zone / Point switch has the height of the buttons. The card name keeps up to half of the header; a long
+  Rooms / Zone / Spot switch has the height of the buttons. The card name keeps up to half of the header; a long
   status wraps to a second line instead of being cut (full text as tooltip).
 - Checks: every pull request and push now tests the card layout in a real browser (English, German, 40 % longer
   texts; widths 320–460 px) and that all translations have the same keys and placeholders as English.
-- README: new demo screenshots in the look of the app and of Home Assistant, zone and point mode.
+- README: new demo screenshots in the look of the app and of Home Assistant, zone and spot mode, kept vs. saved
+  zones, what to expect from zones, Map Card export as an option.
 
 ## 0.5.0 (unreleased) – Silver
 

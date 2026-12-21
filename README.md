@@ -220,7 +220,7 @@ Entity IDs below assume the device name "Viomi V8" and English; yours may differ
 | `viomi_local.measure_position` | Determine the robot's position for map calibration (starts briefly, turns on the spot, pauses) |
 | `viomi_local.calibrate_map` | Manage calibration points: `add_point` (with `x`, `y` in image pixels), `undo`, `redo`, `remove_point` (with `index`), `reset`, `set_dock`, `clear_dock` |
 | `viomi_local.map_room` | Assign the room region at `x`, `y` (image pixels) to a room; empty `room` removes the assignment |
-| `viomi_local.clean_zone` | Clean rectangles `zones: [[x1, y1, x2, y2], …]` with `repeats` 1–3 (at most 10 rectangles including repeats) |
+| `viomi_local.clean_zone` | Clean rectangles `zones: [[x1, y1, x2, y2], …]` with `repeats` 1–3, or passes per zone as a fifth value `[x1, y1, x2, y2, passes]`; at least 60 × 60 cm, at most 10 rectangles including passes |
 | `viomi_local.clean_spot_at` | Spot cleaning: the robot drives a square of about 1.5 × 1.5 m around `x`, `y` and cleans inside |
 | `viomi_local.save_target` | Save `zones` (+ `repeats`) or a point `x`, `y` under a `name`; creates a button, the same name overwrites |
 | `viomi_local.delete_target` | Delete a saved zone or point by `name`, together with its button |
@@ -228,8 +228,9 @@ Entity IDs below assume the device name "Viomi V8" and English; yours may differ
 You normally do not need the zone and point actions: draw and save zones in the **Viomi Map** card and
 use the buttons. The actions are for advanced use, for example zones computed in an automation.
 Coordinates are metres in the robot's coordinate system (`coordinates: robot`, default; the vacuum's
-`position` attribute shows them while cleaning) or pixels of the map image (`coordinates: map`, needs a
-calibrated map).
+`position` attribute shows them while cleaning), millimetres in the same system (`coordinates: robot_mm`,
+used by the Xiaomi Vacuum Map Card) or pixels of the map image (`coordinates: map`, needs a calibrated map).
+With a calibrated map, zones and spots that lie completely outside the rooms are refused.
 All actions target the vacuum entity. Invalid input (unknown room, no map image, position unknown)
 raises an error with a translated message.
 
@@ -247,7 +248,8 @@ target:
   entity_id: vacuum.viomi_v8
 data:
   zones:
-    - [-1.2, 0.5, 0.8, 2.0]
+    - [-1.2, 0.5, 0.8, 2.0]      # repeats: 2 passes
+    - [1.5, -2.0, 2.4, -1.1, 1]  # own value: 1 pass
   repeats: 2
 ```
 
@@ -287,6 +289,7 @@ type: custom:viomi-map-card
 entity: vacuum.viomi_v8
 title: Vacuum
 show_controls: true
+max_height: 60vh   # optional; without it the map fills the card width
 ```
 
 ```yaml
@@ -300,17 +303,41 @@ In **Viomi Map**, switch between **Rooms**, **Zone** and **Spot** below the map 
 calibrated map):
 
 - *Rooms*: tap rooms to select them, then *Clean n rooms*.
-- *Zone*: drag one or more rectangles, choose 1–3 passes, then *Clean zone*. *Save* asks for a name and
-  creates a button for it; saved zones appear dashed on the map and as chips (tap = clean, ✕ = delete).
-- *Spot*: tap a point, then *Clean here* (the robot cleans about 1.5 × 1.5 m around it), or *Save* it as a
-  button.
+- *Zone*: drag one or more rectangles (at least 60 × 60 cm, at most 10 per run). Each zone gets a chip
+  "Zone n · 1×"; tap the chip to switch between 1, 2 and 3 passes for this zone. Then *Clean zone*.
+- *Spot*: tap a point, then *Clean here* (the robot cleans about 1.5 × 1.5 m around it).
+- *Repeat cleaning* below the map is the robot's own setting: it cleans everything once more, so in
+  zone mode it doubles all passes. The robot switches it off by itself after docking.
+
+**Kept on the map vs. saved.** Drawn zones, the spot and the selected rooms stay in the card while you
+switch modes and during and after a cleaning, so you can start the same run again. They are only kept
+in this browser and are gone after reloading the page. *Save* asks for a name and stores the zones or
+the spot in Home Assistant: they appear dashed on the map and as chips (tap = clean, ✕ = delete), on
+every device, and as a button entity ("Clean zone: …", "Clean spot: …") for automations, voice
+assistants and other dashboards. After saving, the drawn zones are cleared from the card. *Remove all*
+clears the drawn zones or the spot of the current mode; saved targets stay.
+
+**What to expect from zones and spots:**
+
+- The trail shows the centre of the robot. It runs about 15 cm inside the zone; the robot (about 35 cm
+  wide) still cleans up to the edge.
+- A zone that is drawn red lies completely outside the rooms; it cannot be started or saved. A zone the
+  robot cannot reach makes it wander around without an error, a partly reachable zone is cleaned partly.
+- No-go zones and virtual walls from the app still apply; the robot respects them by itself. The card
+  does not show them.
+- Suction level, water level, mode and repeat cleaning are kept: the integration restores them after the
+  robot resets them for a zone or spot run.
 
 | Zone: drag a rectangle | Spot: tap a point to clean around it |
 |:---:|:---:|
 | ![Viomi Map card in zone mode with a drawn zone and a saved zone](https://raw.githubusercontent.com/icebaer12/viomi_local/main/docs/images/map-card-zone.png) | ![Viomi Map card in spot mode with a spot and a saved spot](https://raw.githubusercontent.com/icebaer12/viomi_local/main/docs/images/map-card-point.png) |
 
-The pencil opens calibration, room assignment and *Map Card (YAML)*. *Map Card (YAML)* creates a complete configuration for the
-[Xiaomi Vacuum Map Card](https://github.com/PiotrMachowski/lovelace-xiaomi-vacuum-map-card).
+The pencil opens calibration, room assignment and *Map Card (YAML)*.
+
+**Already using the Xiaomi Vacuum Map Card?** You do not need it – Viomi Map does everything. If you
+want to keep the [Xiaomi Vacuum Map Card](https://github.com/PiotrMachowski/lovelace-xiaomi-vacuum-map-card),
+*Map Card (YAML)* creates a complete configuration for it: rooms, zones with 1–3 passes, spots and your
+saved zones and spots, calibrated from the map image. Copy it into a new manual card – done.
 It contains your floor plan and room names: do not share it publicly.
 
 ## Examples
@@ -505,6 +532,9 @@ problem and attach the log and the diagnostics (see [Privacy](#privacy)).
 - Room IDs come from the app schedules (see Requirements). Changing rooms in the app creates new IDs;
   a repair issue then asks you to map the areas again.
 - The robot has no "suction off": remote control always runs the fan at the selected suction level.
+- Zone and spot runs report no error when a zone cannot be reached; check the trail.
+- No-go zones and virtual walls cannot be read locally, so the card cannot show them (the robot still
+  respects them).
 - Zones are rectangles in the robot's axes. On a rotated map a drawn rectangle is cleaned as its
   bounding box, which can be slightly larger.
 

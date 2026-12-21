@@ -18,7 +18,7 @@
  *   Touch and drag: up = forward, down = backward, left/right = turn; release = stop.
  *   The gamepad icon lights up in remote control mode; tapping it ends the mode.
  */
-const CARD_VERSION = "0.6.0b2";
+const CARD_VERSION = "0.6.0";
 const MAX_RECTS = 10; // rectangles per zone cleaning, passes included (as in the integration)
 const HAPTICS = ["off", "light", "medium", "heavy"];
 const DEADZONE = 0.25; // share of the radius without a drive command
