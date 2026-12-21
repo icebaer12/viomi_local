@@ -338,7 +338,7 @@ The pencil opens calibration, room assignment and *Map Card (YAML)*.
 want to keep the [Xiaomi Vacuum Map Card](https://github.com/PiotrMachowski/lovelace-xiaomi-vacuum-map-card),
 *Map Card (YAML)* creates a complete configuration for it: rooms, zones with 1–3 passes, spots and your
 saved zones and spots, calibrated from the map image. Copy it into a new manual card – done.
-It contains your floor plan and room names: do not share it publicly.
+It contains your floor plan, room names and saved zones and spots: do not share it publicly.
 
 ## Examples
 
@@ -518,10 +518,11 @@ problem and attach the log and the diagnostics (see [Privacy](#privacy)).
         - sensor.viomi_v8_current_room
   ```
 
-- Trails, the map image (stored without metadata), calibration and room assignments are stored in your
-  Home Assistant configuration, so they are part of your Home Assistant backups. They are deleted when
+- Trails, the map image (stored without metadata), calibration, room assignments and saved zones and
+  spots (names and coordinates) are stored in your Home Assistant configuration, so they are part of your Home Assistant backups. They are deleted when
   you remove the integration.
-- *Map Card (YAML)* contains your floor plan and room names: do not share it publicly.
+- *Map Card (YAML)* contains your floor plan, room names and saved zones and spots (names and
+  coordinates): do not share it publicly.
 
 ## Known limitations
 
