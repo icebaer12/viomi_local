@@ -47,22 +47,24 @@ are not tested yet (see [Supported devices](#supported-devices)).
 | ❌ | Xiaomi Miio (Home Assistant core) | No, its vacuum support covers Roborock models |
 | ❌ | Valetudo | Requires rooting the robot (community tools exist, at your own risk) |
 
-Other community projects also control this robot locally (as of December 2026):
+**What you get with Viomi Vacuum (Local):**
 
-- [raidenlal/home-assistant-viomi-vacuum-v8](https://github.com/raidenlal/home-assistant-viomi-vacuum-v8):
-  set up in the UI with a Xiaomi login or a token. With the login it downloads the floor plan, room names and
-  no-go zones from the Xiaomi cloud and shows them as a camera image with the live position.
-- [DominikWrobel/viomise](https://github.com/DominikWrobel/viomise): set up in the UI with the token;
-  controls the robot, rooms and zones through actions. The map comes from separate projects.
-- Older projects: [nqkdev/home-assistant-vacuum-styj02ym](https://github.com/nqkdev/home-assistant-vacuum-styj02ym),
-  [nergal/homeassistant-vacuum-viomi](https://github.com/nergal/homeassistant-vacuum-viomi) and
-  [tsunglung/viomi_vacuum](https://github.com/tsunglung/viomi_vacuum).
+- **A live map without a cloud login:** robot and trail are drawn on a screenshot of your app map, which stays in
+  your Home Assistant.
+- **A ready-made card:** tap rooms, draw zones with 1–3 passes or tap a spot. The card loads by itself; no other
+  card and no YAML needed.
+- **Saved zones and spots as buttons** for automations, voice assistants and any dashboard.
+- **Helpful reminders:** dust bin full, water tank and mop pad still attached, robot not charging in the dock.
+- **A joystick card** to drive the robot by hand.
+- **Tested before every release:** automated tests with a simulated robot, following the rules of the Home Assistant
+  quality scale (self-assessed).
 
-**Choose this integration if** you want a map without a cloud login and a ready-made card for it: tap rooms, draw
-zones or tap a spot, and save them as buttons for automations. It also reminds you to empty the dust bin or
-remove the water tank. In return, you upload a screenshot of the app map once and calibrate it, and the rooms come
-from schedules in the app. **If you prefer** the floor plan straight from the Xiaomi cloud, take a look at the
-first project above.
+Other community projects for this robot:
+[raidenlal/home-assistant-viomi-vacuum-v8](https://github.com/raidenlal/home-assistant-viomi-vacuum-v8),
+[DominikWrobel/viomise](https://github.com/DominikWrobel/viomise),
+[nqkdev/home-assistant-vacuum-styj02ym](https://github.com/nqkdev/home-assistant-vacuum-styj02ym),
+[nergal/homeassistant-vacuum-viomi](https://github.com/nergal/homeassistant-vacuum-viomi) and
+[tsunglung/viomi_vacuum](https://github.com/tsunglung/viomi_vacuum).
 
 ## Features
 
