@@ -87,8 +87,8 @@ CHECK = r"""(sel) => {
 
 
 def demo_map() -> tuple[dict, bytes]:
-    """Synthetic map (no stored map data): six rectangular rooms on a 600 x 800 image."""
-    w, h = 600, 800
+    """Synthetic map (no stored map data): six rectangular rooms on a tall 600 x 1100 image (portrait flats)."""
+    w, h = 600, 1100
     rooms = [(11, "Living room", (20, 20, 380, 360)), (12, "Kitchen", (400, 20, 580, 240)),
              (13, "Bedroom", (20, 380, 260, 780)), (14, "Hallway", (280, 380, 380, 780)),
              (15, "Bathroom", (400, 260, 580, 480)), (16, "Office", (400, 500, 580, 780))]
@@ -176,6 +176,11 @@ def check_page(browser, base: str, lang: str, width: int) -> list[str]:
     def img_box() -> list[float]:
         return page.evaluate(f"(() => {{ const r = {root}.querySelector('.mapwrap img').getBoundingClientRect(); return [r.left, r.top]; }})()")
 
+    # without max_height the map fills the card width (up to the 1 px card border)
+    gap = page.evaluate(f"(() => {{ const c = {root}.querySelector('ha-card'); const i = {root}.querySelector('.mapwrap img'); "
+                        "return c.getBoundingClientRect().width - i.getBoundingClientRect().width; })()")
+    if gap > 3:
+        found.add(f"[{lang}, {width} px] map does not fill the card width ({gap:.0f} px narrower)")
     for state in ("cleaning", "paused", "returning", "docked"):
         page.evaluate(f"setVac('{state}')")
         page.wait_for_timeout(80)

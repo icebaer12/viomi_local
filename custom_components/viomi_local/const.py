@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 DOMAIN = "viomi_local"
-VERSION = "0.6.0b1"
+VERSION = "0.6.0b2"
 
 # Models with the same miIO command set (python-miio "viomivacuum"). Verified = confirmed by a real installation;
 # the others can be set up with a note and become verified after positive test reports.

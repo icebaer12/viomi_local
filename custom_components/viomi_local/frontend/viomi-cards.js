@@ -7,6 +7,7 @@
  *   title: Vacuum          (optional)
  *   map_entity: image.…    (optional, otherwise the map of the same device is found automatically)
  *   show_controls: true    (optional, clean/pause/dock below the map)
+ *   max_height: 60vh       (optional, limits the map height; default: the map fills the card width)
  *   Tap rooms and clean them, live trail and robot, assign rooms, calibrate,
  *   ready-made configuration for the Xiaomi Vacuum Map Card.
  *
@@ -17,7 +18,7 @@
  *   Touch and drag: up = forward, down = backward, left/right = turn; release = stop.
  *   The gamepad icon lights up in remote control mode; tapping it ends the mode.
  */
-const CARD_VERSION = "0.6.0b1";
+const CARD_VERSION = "0.6.0b2";
 const MAX_RECTS = 10; // rectangles per zone cleaning, passes included (as in the integration)
 const HAPTICS = ["off", "light", "medium", "heavy"];
 const DEADZONE = 0.25; // share of the radius without a drive command
@@ -30,6 +31,7 @@ const TEXT = {
     entity: "Saugroboter", title: "Titel (optional)", show_hint: "Hinweistext anzeigen", show_actions: "Button „Zum Dock“ anzeigen",
     haptic: "Vibration beim Richtungswechsel", off: "Aus", light: "Leicht", medium: "Mittel", heavy: "Stark",
     map_entity: "Karten-Entität (optional, sonst automatisch)", show_controls: "Reinigen, Pause und Zum Dock unter der Karte",
+    max_height: "Maximale Kartenhöhe (optional, z. B. 60vh; sonst volle Breite)",
     start_all: "Alles reinigen", pause: "Pause", resume: "Fortsetzen", menu: "Karte bearbeiten",
     rooms_assign: "Räume zuordnen", clean_sel: (n) => `${n} ${n === 1 ? "Raum" : "Räume"} reinigen`, clear_sel: "Auswahl aufheben",
     step_assign: "Auf eine Fläche tippen, dann den Raum wählen. Grün = zugeordnet, rot = noch offen. Wird ein einzelner Raum gereinigt, lernt die Karte die Zuordnung auch selbst.",
@@ -73,6 +75,7 @@ const TEXT = {
     entity: "Vacuum", title: "Title (optional)", show_hint: "Show hint", show_actions: "Show 'Dock' button",
     haptic: "Vibration on direction change", off: "Off", light: "Light", medium: "Medium", heavy: "Strong",
     map_entity: "Map entity (optional, otherwise automatic)", show_controls: "Clean, pause and dock below the map",
+    max_height: "Maximum map height (optional, e.g. 60vh; otherwise full width)",
     start_all: "Clean everything", pause: "Pause", resume: "Resume", menu: "Edit map",
     rooms_assign: "Assign rooms", clean_sel: (n) => `Clean ${n} ${n === 1 ? "room" : "rooms"}`, clear_sel: "Clear selection",
     step_assign: "Tap an area, then choose the room. Green = assigned, red = still open. When a single room is cleaned, the map also learns the assignment by itself.",
@@ -356,7 +359,7 @@ const MAP_STYLE = `
   /* the map reaches the left and right edge of the card (like the Xiaomi Vacuum Map Card) */
   .mapbox { line-height: 0; margin: 0 -12px; }
   .mapwrap { position: relative; display: block; margin: 0 auto; touch-action: manipulation;
-             width: min(100%, calc(var(--viomi-map-max-height, 70vh) * var(--ar, 1))); }
+             width: min(100%, calc(var(--viomi-map-max-height, 100000px) * var(--ar, 1))); }
   .mapwrap img { display: block; width: 100%; height: auto; user-select: none; -webkit-user-drag: none; }
   .mapwrap.tap img { cursor: crosshair; outline: 2px dashed var(--primary-color); outline-offset: 2px; }
   .pin { position: absolute; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; pointer-events: none;
@@ -437,6 +440,8 @@ class ViomiMapCard extends HTMLElement {
   setConfig(config) {
     if (!config || !config.entity) throw new Error("entity (vacuum.…) fehlt");
     this._config = { show_controls: true, ...config };
+    const mh = String(this._config.max_height || "").trim();
+    this._maxHeight = /^\d+(\.\d+)?(px|vh|%|em|rem)$/.test(mh) ? mh : "";
     if (this._built) this._update();
   }
 
@@ -574,6 +579,12 @@ class ViomiMapCard extends HTMLElement {
 
   // -- Display ------------------------------------------------------------------------------------
   _update() {
+    const wrap = this.shadowRoot.querySelector(".mapwrap");
+    if (wrap && wrap.dataset.mh !== this._maxHeight) {
+      wrap.dataset.mh = this._maxHeight;
+      if (this._maxHeight) wrap.style.setProperty("--viomi-map-max-height", this._maxHeight);
+      else wrap.style.removeProperty("--viomi-map-max-height");
+    }
     if (!this._hass || !this._built) return;
     const t = lang(this._hass);
     const root = this.shadowRoot;
@@ -1115,6 +1126,87 @@ class ViomiMapCard extends HTMLElement {
       }
     });
     if (!rooms.length) lines[lines.length - 1] += " []";
+    // zones and spots: the map card works in millimetres (calibration from the map image)
+    const mm = (v) => Math.round(Number(v) * 1000);
+    const targets = a.targets || [];
+    const zones = targets.filter((x) => x.kind === "zone" && (x.zones_m || []).length);
+    const spots = targets.filter((x) => x.kind === "point" && x.point_m);
+    const zoneCall = [
+      "    service_call_schema:",
+      "      service: viomi_local.clean_zone",
+      "      service_data:",
+      "        entity_id: \"[[entity_id]]\"",
+      "        zones: \"[[selection]]\"",
+      "        repeats: \"[[repeats]]\"",
+      "        coordinates: robot_mm",
+    ];
+    lines.push(
+      `  - name: ${q(t.tool_zone)}`,
+      "    icon: mdi:select-drag",
+      "    selection_type: MANUAL_RECTANGLE",
+      "    coordinates_rounding: true",
+      "    max_selections: 5",
+      "    repeats_type: INTERNAL",
+      "    max_repeats: 3",
+      "    run_immediately: false",
+      ...zoneCall,
+    );
+    if (zones.length) {
+      lines.push(
+        `  - name: ${q(`${t.tool_zone} (${t.saved.replace(":", "")})`)}`,
+        "    icon: mdi:texture-box",
+        "    selection_type: PREDEFINED_RECTANGLE",
+        "    max_selections: 5",
+        "    repeats_type: INTERNAL",
+        "    max_repeats: 3",
+        "    run_immediately: false",
+        ...zoneCall,
+        "    predefined_selections:",
+      );
+      zones.forEach((x) => {
+        const rects = x.zones_m.map((z) => [mm(z[0]), mm(z[1]), mm(z[2]), mm(z[3])]);
+        const cx = Math.round(rects.reduce((s, r) => s + r[0] + r[2], 0) / (2 * rects.length));
+        const cy = Math.round(rects.reduce((s, r) => s + r[1] + r[3], 0) / (2 * rects.length));
+        lines.push(`      - zones: ${JSON.stringify(rects)}`, "        label:", `          text: ${q(x.name)}`,
+          `          x: ${cx}`, `          "y": ${cy}`);
+      });
+    }
+    const spotCall = [
+      "    service_call_schema:",
+      "      service: viomi_local.clean_spot_at",
+      "      service_data:",
+      "        entity_id: \"[[entity_id]]\"",
+      "        x: \"[[point_x]]\"",
+      "        \"y\": \"[[point_y]]\"",
+      "        coordinates: robot_mm",
+    ];
+    lines.push(
+      `  - name: ${q(t.tool_point)}`,
+      "    icon: mdi:map-marker-plus",
+      "    selection_type: MANUAL_POINT",
+      "    coordinates_rounding: true",
+      "    max_selections: 1",
+      "    repeats_type: NONE",
+      "    run_immediately: false",
+      ...spotCall,
+    );
+    if (spots.length) {
+      lines.push(
+        `  - name: ${q(`${t.tool_point} (${t.saved.replace(":", "")})`)}`,
+        "    icon: mdi:map-marker",
+        "    selection_type: PREDEFINED_POINT",
+        "    max_selections: 1",
+        "    repeats_type: NONE",
+        "    run_immediately: false",
+        ...spotCall,
+        "    predefined_selections:",
+      );
+      spots.forEach((x) => {
+        const px = mm(x.point_m[0]), py = mm(x.point_m[1]);
+        lines.push(`      - position: [${px}, ${py}]`, "        label:", `          text: ${q(x.name)}`,
+          `          x: ${px}`, `          "y": ${py}`, "          offset_y: 35");
+      });
+    }
     return lines.join("\n") + "\n";
   }
 
@@ -1167,6 +1259,7 @@ const SCHEMAS = {
       ENTITY_FIELD,
       { name: "title", selector: { text: {} } },
       { name: "show_controls", selector: { boolean: {} } },
+      { name: "max_height", selector: { text: {} } },
       { name: "map_entity", selector: { entity: { filter: { domain: "image", integration: "viomi_local" } } } },
     ],
   },
