@@ -67,7 +67,7 @@ def test_commands() -> None:
 
 
 def test_zone_and_point_commands() -> None:
-    cmds = p.cmd_zones([(1.0, 2.5, -0.5, 0.5)], repeats=2)
+    cmds = p.cmd_zones([((1.0, 2.5, -0.5, 0.5), 2)])
     assert cmds[0] == ("set_uploadmap", [1])
     assert cmds[1] == ("set_zone", [2, "0_0_-0.5_2.5_-0.5_0.5_1.0_0.5_1.0_2.5", "1_0_-0.5_2.5_-0.5_0.5_1.0_0.5_1.0_2.5"])
     assert cmds[2] == ("set_mode", [3, 1])

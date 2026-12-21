@@ -15,6 +15,7 @@ from homeassistant.helpers import config_validation as cv, service
 from .const import (
     CAL_ACTIONS,
     COORD_MAP,
+    COORD_MM,
     COORD_ROBOT,
     DOMAIN,
     MAX_REPEATS,
@@ -32,10 +33,10 @@ from .const import (
 from .parsing import DIRECTIONS
 
 REMOTE_COMMANDS = [*DIRECTIONS, "stop", "exit"]
-ZONE = vol.All(vol.ExactSequence([vol.Coerce(float)] * 4))
+ZONE = vol.All(cv.ensure_list, vol.Length(min=4, max=5), [vol.Coerce(float)])  # x1, y1, x2, y2[, passes]
 ZONES = vol.All(cv.ensure_list, vol.Length(min=1, max=MAX_ZONES), [ZONE])
 REPEATS = vol.All(vol.Coerce(int), vol.Range(min=1, max=MAX_REPEATS))
-COORDINATES = vol.In([COORD_ROBOT, COORD_MAP])
+COORDINATES = vol.In([COORD_ROBOT, COORD_MAP, COORD_MM])
 
 
 @callback

@@ -202,11 +202,14 @@ class ViomiMapImage(ViomiEntity, ImageEntity):
             item: dict[str, Any] = {"id": t["id"], "name": t["name"], "kind": t["kind"]}
             if t["kind"] == "zone":
                 polys = []
-                for x1, y1, x2, y2 in t["zones"]:
+                for x1, y1, x2, y2, *_passes in t["zones"]:
                     px = c.map.m_to_px([(x1, y1), (x1, y2), (x2, y2), (x2, y1)])
                     if px:
                         polys.append([[round(a, 1), round(b, 1)] for a, b in px])
-                item.update(repeats=t.get("repeats", 1), zones=polys, zones_m=t["zones"])
+                # passes per zone (zones saved before 0.6.0b1: one value for all)
+                passes = [int(z[4]) if len(z) == 5 else int(t.get("repeats", 1)) for z in t["zones"]]
+                item.update(repeats=max(passes), zone_passes=passes, zones=polys,
+                            zones_m=[[*z[:4], p] for z, p in zip(t["zones"], passes, strict=False)])
             else:
                 px = c.map.m_to_px([tuple(t["point"])])
                 item["point"] = [round(px[0][0], 1), round(px[0][1], 1)] if px else None

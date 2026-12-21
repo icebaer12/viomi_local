@@ -751,6 +751,21 @@ class MapData:
                 self.assign_room(reg.point[0], reg.point[1], room_id, learned=True)
             return new
 
+    def touches_rooms(self, x1: float, y1: float, x2: float, y2: float) -> bool | None:
+        """Does the rectangle (m) overlap a room region of the map image? None: unknown (no image or calibration)."""
+        with self.lock:
+            if not self.regions or not self._fit:
+                return None
+            t, _size, _mode = self._view()
+            steps = 12
+            for i in range(steps + 1):
+                for j in range(steps + 1):
+                    x = x1 + (x2 - x1) * i / steps
+                    y = y1 + (y2 - y1) * j / steps
+                    if self.regions.at(*t.to_px(x, y)):
+                        return True
+            return False
+
     def room_at(self, x: float, y: float) -> int | None:
         """Room ID at the robot's position (m) or None."""
         with self.lock:

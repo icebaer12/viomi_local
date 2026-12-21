@@ -466,11 +466,11 @@
       "fields": {
         "zones": {
           "name": "Zonen",
-          "description": "Liste von Rechtecken [x1, y1, x2, y2]."
+          "description": "Liste von Rechtecken [x1, y1, x2, y2] oder [x1, y1, x2, y2, Durchgänge]."
         },
         "repeats": {
           "name": "Wiederholungen",
-          "description": "Wie oft jede Zone gereinigt wird (1–3)."
+          "description": "Durchgänge für Zonen ohne eigenen Wert (1–3)."
         },
         "coordinates": {
           "name": "Koordinaten",
@@ -488,11 +488,11 @@
         },
         "zones": {
           "name": "Zonen",
-          "description": "Liste von Rechtecken [x1, y1, x2, y2] (für eine Zone)."
+          "description": "Liste von Rechtecken [x1, y1, x2, y2] oder [x1, y1, x2, y2, Durchgänge]."
         },
         "repeats": {
           "name": "Wiederholungen",
-          "description": "Wie oft jede Zone gereinigt wird (1–3)."
+          "description": "Durchgänge für Zonen ohne eigenen Wert (1–3)."
         },
         "x": {
           "name": "X",
@@ -562,7 +562,8 @@
     "coordinates": {
       "options": {
         "robot": "Meter (Roboter-Koordinaten)",
-        "map": "Pixel des Kartenbilds"
+        "map": "Pixel des Kartenbilds",
+        "robot_mm": "Millimeter (Roboter-Koordinaten)"
       }
     }
   },
@@ -634,13 +635,13 @@
       "message": "Die Karte ist noch nicht kalibriert: erst in der Kachel Viomi Map kalibrieren oder die Koordinaten in Metern angeben (coordinates: robot)."
     },
     "zone_invalid": {
-      "message": "Eine Zone braucht vier Zahlen: x1, y1, x2, y2."
+      "message": "Eine Zone braucht vier Zahlen x1, y1, x2, y2 und optional eine fünfte für die Durchgänge (1–3)."
     },
     "zone_too_small": {
-      "message": "Die Zone ist zu klein (mindestens 30 cm je Seite)."
+      "message": "Die Zone ist zu klein (mindestens 60 cm je Seite)."
     },
     "too_many_zones": {
-      "message": "Zu viele Zonen: höchstens {max} Rechtecke je Reinigung, Wiederholungen mitgezählt."
+      "message": "Zu viele Zonen: höchstens {max} Rechtecke je Reinigung, Durchgänge mitgezählt."
     },
     "name_required": {
       "message": "Bitte einen Namen eingeben."
@@ -656,6 +657,12 @@
     },
     "unknown_target": {
       "message": "Unbekannte gespeicherte Zone oder unbekannter Punkt: {name}"
+    },
+    "zone_outside_rooms": {
+      "message": "Die Zone berührt keinen Raum der Karte. Der Roboter könnte sie nicht erreichen."
+    },
+    "spot_outside_rooms": {
+      "message": "Der Punkt liegt außerhalb der Räume der Karte. Der Roboter könnte ihn nicht erreichen."
     }
   }
 }

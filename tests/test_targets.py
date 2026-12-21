@@ -85,9 +85,46 @@ async def test_restore_when_settings_cannot_be_read(hass: HomeAssistant, coordin
     await settle(hass, robot, coordinator)
 
 
+async def test_passes_per_zone_and_millimetres(hass: HomeAssistant, coordinator, robot) -> None:
+    await call(hass, DOMAIN, "clean_zone", VACUUM, zones=[[0, 0, 1000, 1000, 1], [2000, 0, 3000, 1000]],
+               repeats=3, coordinates="robot_mm")
+    assert len(robot.zones) == 4  # 1 + 3 (default for the zone without its own value)
+    assert robot.zones[0] == "0_0_0.0_1.0_0.0_0.0_1.0_0.0_1.0_1.0" and robot.zones[1].startswith("1_0_2.0_")
+    await settle(hass, robot, coordinator)
+    with pytest.raises(ServiceValidationError) as err:
+        await call(hass, DOMAIN, "clean_zone", VACUUM, zones=[[0, 0, 1, 1, 3]] * 4)
+    assert err.value.translation_key == "too_many_zones"
+    with pytest.raises(ServiceValidationError) as err:
+        await coordinator.async_clean_zones([[0, 0, 1, 1, 4]], 1, "robot")
+    assert err.value.translation_key == "zone_invalid"
+
+
+async def test_outside_rooms(hass: HomeAssistant, coordinator, robot) -> None:
+    with patch.object(type(coordinator.map), "touches_rooms", return_value=False):
+        with pytest.raises(ServiceValidationError) as err:
+            await call(hass, DOMAIN, "clean_zone", VACUUM, zones=KITCHEN)
+        assert err.value.translation_key == "zone_outside_rooms"
+        with pytest.raises(ServiceValidationError) as err:
+            await call(hass, DOMAIN, "clean_spot_at", VACUUM, x=1, y=1)
+        assert err.value.translation_key == "spot_outside_rooms"
+    assert not robot.zones and robot.point is None
+
+
+async def test_zone_saved_before_per_zone_passes(hass: HomeAssistant, coordinator, robot) -> None:
+    """Zones saved with 0.6.0 test versions: four numbers and one "repeats" for all."""
+    coordinator.persisted.targets.append({"id": "old1", "name": "Old", "kind": "zone",
+                                          "zones": [[0, 0, 1, 1], [2, 0, 3, 1]], "repeats": 2})
+    attrs = obj(hass, "image", eid(hass, "image", "map"))._build_attributes({})  # noqa: SLF001
+    old = attrs["targets"][0]
+    assert old["zone_passes"] == [2, 2] and old["zones_m"] == [[0, 0, 1, 1, 2], [2, 0, 3, 1, 2]]
+    await coordinator.async_run_target("old1")
+    assert len(robot.zones) == 4
+    await settle(hass, robot, coordinator)
+
+
 async def test_zone_errors(hass: HomeAssistant, coordinator, robot) -> None:
     with pytest.raises(ServiceValidationError) as err:
-        await call(hass, DOMAIN, "clean_zone", VACUUM, zones=[[0, 0, 0.1, 2]])
+        await call(hass, DOMAIN, "clean_zone", VACUUM, zones=[[0, 0, 0.5, 2]])  # 50 cm < 60 cm
     assert err.value.translation_key == "zone_too_small"
     with pytest.raises(ServiceValidationError) as err:
         await call(hass, DOMAIN, "clean_zone", VACUUM, zones=KITCHEN * 4, repeats=3)
@@ -130,7 +167,7 @@ async def test_map_coordinates(hass: HomeAssistant, coordinator, robot) -> None:
     attrs = obj(hass, "image", eid(hass, "image", "map"))._build_attributes({})  # noqa: SLF001
     assert attrs["zones_available"] is True
     zone, point = attrs["targets"]
-    assert zone["kind"] == "zone" and len(zone["zones"][0]) == 4 and zone["zones_m"] == [[0.5, 0.5, 2.0, 1.5]]
+    assert zone["kind"] == "zone" and len(zone["zones"][0]) == 4 and zone["zones_m"] == [[0.5, 0.5, 2.0, 1.5, 1]]
     assert point["point"] == [round(x1, 1), round(y1, 1)] and point["point_m"] == [2.0, 1.5]
     await call(hass, DOMAIN, "clean_zone", VACUUM, zones=[[x0, y0, x1, y1]], coordinates="map")
     assert robot.zones == ["0_0_0.5_1.5_0.5_0.5_2.0_0.5_2.0_1.5"]

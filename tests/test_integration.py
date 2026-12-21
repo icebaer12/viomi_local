@@ -377,6 +377,7 @@ async def test_map_background_and_calibration(hass: HomeAssistant, coordinator, 
     with pytest.raises(ServiceValidationError) as err:
         await call(hass, DOMAIN, "calibrate_map", VACUUM, action="reset")
     assert err.value.translation_key == "no_background"
+    assert c.map.touches_rooms(0, 0, 1, 1) is None  # no map image: unknown, zones are not blocked
     with pytest.raises(ServiceValidationError):
         await call(hass, DOMAIN, "map_room", VACUUM, x=1, y=1, room="Kitchen")
     with pytest.raises(ValueError, match="too_large"):
@@ -434,6 +435,8 @@ async def test_map_background_and_calibration(hass: HomeAssistant, coordinator, 
     await hass.async_block_till_done()
     c.map.position = (2.0, 1.0, 0.0)
     assert c.current_room == (11, "Living room")
+    assert c.map.touches_rooms(1.8, 2.1, 2.2, 2.5) is True
+    assert c.map.touches_rooms(30.0, 30.0, 31.0, 31.0) is False
     with patch.object(type(c), "_ensure_position_loop", lambda self: None):
         await refresh(hass, coordinator)
     diag = await diagnostics.async_get_config_entry_diagnostics(hass, c.config_entry)

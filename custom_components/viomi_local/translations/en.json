@@ -466,11 +466,11 @@
       "fields": {
         "zones": {
           "name": "Zones",
-          "description": "List of rectangles [x1, y1, x2, y2]."
+          "description": "List of rectangles [x1, y1, x2, y2] or [x1, y1, x2, y2, passes]."
         },
         "repeats": {
           "name": "Repeats",
-          "description": "How often each zone is cleaned (1-3)."
+          "description": "Passes for zones without their own value (1-3)."
         },
         "coordinates": {
           "name": "Coordinates",
@@ -488,11 +488,11 @@
         },
         "zones": {
           "name": "Zones",
-          "description": "List of rectangles [x1, y1, x2, y2] (for a zone)."
+          "description": "List of rectangles [x1, y1, x2, y2] or [x1, y1, x2, y2, passes]."
         },
         "repeats": {
           "name": "Repeats",
-          "description": "How often each zone is cleaned (1-3)."
+          "description": "Passes for zones without their own value (1-3)."
         },
         "x": {
           "name": "X",
@@ -562,7 +562,8 @@
     "coordinates": {
       "options": {
         "robot": "Metres (robot coordinates)",
-        "map": "Pixels of the map image"
+        "map": "Pixels of the map image",
+        "robot_mm": "Millimetres (robot coordinates)"
       }
     }
   },
@@ -634,13 +635,13 @@
       "message": "The map is not calibrated yet: calibrate it in the Viomi Map card first, or give the coordinates in metres (coordinates: robot)."
     },
     "zone_invalid": {
-      "message": "A zone needs four numbers: x1, y1, x2, y2."
+      "message": "A zone needs four numbers x1, y1, x2, y2 and optionally a fifth for the passes (1-3)."
     },
     "zone_too_small": {
-      "message": "The zone is too small (at least 30 cm per side)."
+      "message": "The zone is too small (at least 60 cm per side)."
     },
     "too_many_zones": {
-      "message": "Too many zones: at most {max} rectangles per cleaning, repeats included."
+      "message": "Too many zones: at most {max} rectangles per cleaning, passes included."
     },
     "name_required": {
       "message": "Please enter a name."
@@ -656,6 +657,12 @@
     },
     "unknown_target": {
       "message": "Unknown saved zone or point: {name}"
+    },
+    "zone_outside_rooms": {
+      "message": "The zone does not touch any room of the map. The robot could not reach it."
+    },
+    "spot_outside_rooms": {
+      "message": "The spot is outside the rooms of the map. The robot could not reach it."
     }
   }
 }

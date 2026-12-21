@@ -124,6 +124,7 @@ clean_zone:
           options:
             - robot
             - map
+            - robot_mm
 
 clean_spot_at:
   target:
@@ -157,6 +158,7 @@ clean_spot_at:
           options:
             - robot
             - map
+            - robot_mm
 
 save_target:
   target:
@@ -202,6 +204,7 @@ save_target:
           options:
             - robot
             - map
+            - robot_mm
 
 delete_target:
   target:

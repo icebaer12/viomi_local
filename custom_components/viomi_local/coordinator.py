@@ -66,7 +66,9 @@ from .const import (
     TOKEN_FAIL_MIN_ATTEMPTS,
     START_VERIFY_SECONDS,
     COORD_MAP,
+    COORD_MM,
     COORD_ROBOT,
+    MAX_REPEATS,
     MAX_TARGETS,
     MAX_ZONES,
     MIN_ZONE_SIDE,
@@ -108,6 +110,8 @@ STORE_VERSION = 1
 
 type ViomiConfigEntry = ConfigEntry[ViomiCoordinator]
 
+
+SPOT_CHECK = 0.3  # m around a spot that must touch a room (the robot cleans ~1.5 x 1.5 m)
 
 # settings the robot may reset with set_uploadmap (zone and spot cleaning) and the command that sets them
 RESTORE_AFTER_UPLOADMAP = (
@@ -820,6 +824,8 @@ class ViomiCoordinator(DataUpdateCoordinator[ViomiState]):
         return (float(point[0]), float(point[1])) if point else None
 
     def _to_m(self, x: float, y: float, coordinates: str) -> tuple[float, float]:
+        if coordinates == COORD_MM:
+            return float(x) / 1000, float(y) / 1000
         if coordinates != COORD_MAP:
             return float(x), float(y)
         try:
@@ -827,28 +833,33 @@ class ViomiCoordinator(DataUpdateCoordinator[ViomiState]):
         except ValueError as err:
             raise ServiceValidationError(translation_domain=DOMAIN, translation_key=str(err)) from err
 
-    def _zones_m(self, zones: list, coordinates: str) -> list[tuple[float, float, float, float]]:
-        """Rectangles in metres. A rectangle drawn on a rotated map becomes its bounding box in robot axes."""
-        out: list[tuple[float, float, float, float]] = []
+    def _zones_m(self, zones: list, coordinates: str, repeats: int = 1) -> list[tuple[tuple, int]]:
+        """(Rectangle in metres, passes) per zone; a zone is [x1, y1, x2, y2] or [x1, y1, x2, y2, passes].
+
+        A rectangle drawn on a rotated map becomes its bounding box in robot axes.
+        """
+        out: list[tuple[tuple, int]] = []
         for zone in zones or []:
-            if not isinstance(zone, (list, tuple)) or len(zone) != 4:
+            if not isinstance(zone, (list, tuple)) or len(zone) not in (4, 5):
                 raise ServiceValidationError(translation_domain=DOMAIN, translation_key="zone_invalid")
-            x1, y1, x2, y2 = (float(v) for v in zone)
+            passes = int(zone[4]) if len(zone) == 5 else int(repeats)
+            if not 1 <= passes <= MAX_REPEATS:
+                raise ServiceValidationError(translation_domain=DOMAIN, translation_key="zone_invalid")
+            x1, y1, x2, y2 = (float(v) for v in zone[:4])
             corners = [self._to_m(px, py, coordinates) for px, py in ((x1, y1), (x1, y2), (x2, y1), (x2, y2))]
             xs, ys = [c[0] for c in corners], [c[1] for c in corners]
             rect = (round(min(xs), 3), round(min(ys), 3), round(max(xs), 3), round(max(ys), 3))
-            if rect[2] - rect[0] < MIN_ZONE_SIDE or rect[3] - rect[1] < MIN_ZONE_SIDE:
+            if rect[2] - rect[0] < MIN_ZONE_SIDE - 0.001 or rect[3] - rect[1] < MIN_ZONE_SIDE - 0.001:
                 raise ServiceValidationError(translation_domain=DOMAIN, translation_key="zone_too_small")
-            out.append(rect)
+            if self.map.touches_rooms(*rect) is False:  # unreachable: the robot would wander without an error
+                raise ServiceValidationError(translation_domain=DOMAIN, translation_key="zone_outside_rooms")
+            out.append((rect, passes))
         if not out:
             raise ServiceValidationError(translation_domain=DOMAIN, translation_key="zone_invalid")
-        return out
-
-    @staticmethod
-    def _check_zone_count(zones: list, repeats: int) -> None:
-        if len(zones) * repeats > MAX_ZONES:
+        if sum(passes for _rect, passes in out) > MAX_ZONES:
             raise ServiceValidationError(translation_domain=DOMAIN, translation_key="too_many_zones",
                                          translation_placeholders={"max": str(MAX_ZONES)})
+        return out
 
     async def _start_target(self, commands: list[tuple[str, list]]) -> None:
         await self._prepare_start()
@@ -875,12 +886,13 @@ class ViomiCoordinator(DataUpdateCoordinator[ViomiState]):
                 await self._send(cmd, [before[prop]])
 
     async def async_clean_zones(self, zones: list, repeats: int = 1, coordinates: str = COORD_MAP) -> None:
-        rects = self._zones_m(zones, coordinates)
-        self._check_zone_count(rects, repeats)
-        await self._start_target(cmd_zones(rects, repeats))
+        await self._start_target(cmd_zones(self._zones_m(zones, coordinates, repeats)))
 
     async def async_clean_spot_at(self, x: float, y: float, coordinates: str = COORD_MAP) -> None:
         point = self._to_m(x, y, coordinates)
+        if self.map.touches_rooms(point[0] - SPOT_CHECK, point[1] - SPOT_CHECK,
+                                  point[0] + SPOT_CHECK, point[1] + SPOT_CHECK) is False:
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="spot_outside_rooms")
         target = (round(point[0], 3), round(point[1], 3))
         self.persisted.point_target = list(target)  # stored: pause/resume also work after a restart
         self._save()
@@ -910,9 +922,8 @@ class ViomiCoordinator(DataUpdateCoordinator[ViomiState]):
         if not name:
             raise ServiceValidationError(translation_domain=DOMAIN, translation_key="name_required")
         if zones:
-            rects = self._zones_m(zones, coordinates)
-            self._check_zone_count(rects, repeats)
-            data: dict = {"kind": "zone", "zones": [list(r) for r in rects], "repeats": int(repeats)}
+            rects = self._zones_m(zones, coordinates, repeats)
+            data: dict = {"kind": "zone", "zones": [[*rect, passes] for rect, passes in rects]}
         elif x is not None and y is not None:
             px, py = self._to_m(x, y, coordinates)
             data = {"kind": "point", "point": [round(px, 3), round(py, 3)]}
@@ -951,6 +962,7 @@ class ViomiCoordinator(DataUpdateCoordinator[ViomiState]):
             raise ServiceValidationError(translation_domain=DOMAIN, translation_key="unknown_target",
                                          translation_placeholders={"name": target_id})
         if target["kind"] == "zone":
+            # zones saved before 0.6.0b1 have four numbers and one "repeats" for all
             await self.async_clean_zones(target["zones"], int(target.get("repeats", 1)), coordinates=COORD_ROBOT)
         else:
             await self.async_clean_spot_at(target["point"][0], target["point"][1], coordinates=COORD_ROBOT)

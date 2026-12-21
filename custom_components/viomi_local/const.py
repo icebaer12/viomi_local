@@ -101,9 +101,10 @@ SERVICE_DELETE_TARGET = "delete_target"
 MAX_ZONES = 10  # rectangles per zone cleaning, repeats included
 MAX_REPEATS = 3
 MAX_TARGETS = 30  # saved zones and points
-MIN_ZONE_SIDE = 0.3  # m
+MIN_ZONE_SIDE = 0.6  # m (the trail stays ~15 cm inside: it shows the robot's centre)
 TARGET_FACTOR = 1.0  # robot units per metre of get_curpos (to be confirmed on the robot)
 COORD_ROBOT = "robot"  # metres in the robot's coordinate system (as reported by get_curpos)
 COORD_MAP = "map"  # pixels of the map image (as used by the Viomi Map card)
+COORD_MM = "robot_mm"  # millimetres in the robot's coordinate system (Xiaomi Vacuum Map Card export)
 
 CARD_URL = "/viomi_local/viomi-cards.js"

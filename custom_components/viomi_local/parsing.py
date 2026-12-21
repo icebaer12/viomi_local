@@ -138,13 +138,13 @@ def cmd_start(props: dict, point: tuple[float, float] | None = None) -> tuple[st
     return "set_mode_withroom", [edge(props), 1, 0]
 
 
-def cmd_zones(zones: list[tuple[float, float, float, float]], repeats: int = 1) -> list[tuple[str, list]]:
-    """Zone cleaning: rectangles (x1, y1, x2, y2) in metres; a repeat is the same rectangle once more."""
+def cmd_zones(zones: list[tuple[tuple[float, float, float, float], int]]) -> list[tuple[str, list]]:
+    """Zone cleaning: (rectangle x1, y1, x2, y2 in metres, passes); a pass is the same rectangle once more."""
     entries: list[str] = []
-    for x1, y1, x2, y2 in zones:
+    for (x1, y1, x2, y2), passes in zones:
         x0, xb = sorted((_coord(x1), _coord(x2)))
         y0, yb = sorted((_coord(y1), _coord(y2)))
-        for _ in range(repeats):
+        for _ in range(passes):
             corners = (x0, yb, x0, y0, xb, y0, xb, yb)
             entries.append("_".join(str(v) for v in (len(entries), 0, *corners)))
     return [("set_uploadmap", [1]), ("set_zone", [len(entries), *entries]), ("set_mode", [ZONE_MODE, 1])]
