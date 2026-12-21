@@ -37,25 +37,32 @@ are not tested yet (see [Supported devices](#supported-devices)).
 ## Why this integration
 
 > **This repository is Viomi Vacuum (Local)** (domain `viomi_local`) – the integration you install from here.
-> Unlike the options in the table, it controls this robot locally, without the Xiaomi cloud and without rooting.
+> It controls the robot and draws its map locally, without a Xiaomi login and without rooting.
 
 | | Integration | Works with this robot? |
 |---|---|---|
 | ✅ | **Viomi Vacuum (Local) – this repository** | **Yes, locally over miIO with the token; answers within a fraction of a second; no cloud account needed after you have the token** |
 | ☁️ | Xiaomi Home (cloud) | Yes, but through the Xiaomi cloud; the connection can drop without notice |
-| ⚠️ | Xiaomi Miot Auto (`xiaomi_miot`) | Locally only via MIoT, which this model does not answer; otherwise cloud |
+| ⚠️ | Xiaomi Miot Auto (`xiaomi_miot`) | Partly: basic control also works locally; no selection of rooms, zones or cleaning mode for this model |
 | ❌ | Xiaomi Miio (Home Assistant core) | No, its vacuum support covers Roborock models |
 | ❌ | Valetudo | Requires rooting the robot (community tools exist, at your own risk) |
 
-Other community projects for this robot exist, for example
-[DominikWrobel/viomise](https://github.com/DominikWrobel/viomise),
-[nqkdev/home-assistant-vacuum-styj02ym](https://github.com/nqkdev/home-assistant-vacuum-styj02ym),
-[nergal/homeassistant-vacuum-viomi](https://github.com/nergal/homeassistant-vacuum-viomi) and
-[tsunglung/viomi_vacuum](https://github.com/tsunglung/viomi_vacuum). Some of them also work locally with the
-token. They take different approaches and are maintained to different degrees; check their current state before
-you choose. This integration focuses on a **simple setup that then just works**: IP address and token in
-the UI, everything else – rooms, zones, points, calibration – is configured in the map card, without YAML
-or code. On top: a local map, dashboard cards and the Home Assistant quality scale.
+Other community projects also control this robot locally (as of December 2026):
+
+- [raidenlal/home-assistant-viomi-vacuum-v8](https://github.com/raidenlal/home-assistant-viomi-vacuum-v8):
+  set up in the UI with a Xiaomi login or a token. With the login it downloads the floor plan, room names and
+  no-go zones from the Xiaomi cloud and shows them as a camera image with the live position.
+- [DominikWrobel/viomise](https://github.com/DominikWrobel/viomise): set up in the UI with the token;
+  controls the robot, rooms and zones through actions. The map comes from separate projects.
+- Older projects: [nqkdev/home-assistant-vacuum-styj02ym](https://github.com/nqkdev/home-assistant-vacuum-styj02ym),
+  [nergal/homeassistant-vacuum-viomi](https://github.com/nergal/homeassistant-vacuum-viomi) and
+  [tsunglung/viomi_vacuum](https://github.com/tsunglung/viomi_vacuum).
+
+**Choose this integration if** you want a map without a cloud login and a ready-made card for it: tap rooms, draw
+zones or tap a spot, and save them as buttons for automations. It also reminds you to empty the dust bin or
+remove the water tank. In return, you upload a screenshot of the app map once and calibrate it, and the rooms come
+from schedules in the app. **If you prefer** the floor plan straight from the Xiaomi cloud, take a look at the
+first project above.
 
 ## Features
 
