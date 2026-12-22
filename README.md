@@ -25,9 +25,18 @@ are not tested yet (see [Supported devices](#supported-devices)).
 
 *All screenshots use an invented demo flat.*
 
+## See it in action
+
+| Set up the map (once) | Clean a zone | Save a zone as a button |
+|:---:|:---:|:---:|
+| ![Animation: calibrate the map with three points and assign the rooms](https://raw.githubusercontent.com/icebaer12/viomi_local/main/docs/images/map-setup.gif) | ![Animation: draw a zone on the map, start it and follow the robot](https://raw.githubusercontent.com/icebaer12/viomi_local/main/docs/images/zone-cleaning.gif) | ![Animation: save a zone with a name and start it with the new button](https://raw.githubusercontent.com/icebaer12/viomi_local/main/docs/images/save-zone.gif) |
+
+*Recorded with the real card, an invented demo flat and a simulated robot. Measuring and cleaning are shown in
+time-lapse. The name dialog looks different depending on your browser or app.*
+
 ## Contents
 
-[Why this integration](#why-this-integration) · [Features](#features) · [Use cases](#use-cases) ·
+[See it in action](#see-it-in-action) · [Why this integration](#why-this-integration) · [Features](#features) · [Use cases](#use-cases) ·
 [Supported devices](#supported-devices) ·
 [Requirements](#requirements) · [Installation](#installation) · [Configuration](#configuration) ·
 [Entities](#entities) · [Actions](#actions) · [Map](#map) · [Cards](#cards) · [Examples](#examples) ·
@@ -273,6 +282,8 @@ data:
 ```
 
 ## Map
+
+The steps are shown in the first animation under [See it in action](#see-it-in-action).
 
 1. In the Xiaomi Home or Mi Home app open the map in the **area editor** (it shows no robot, dock or
    no-go zones) and take a screenshot (example below, with an invented flat).
