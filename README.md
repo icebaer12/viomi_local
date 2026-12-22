@@ -350,7 +350,9 @@ clears the drawn zones or the spot of the current mode; saved targets stay.
 
 | Zone: drag a rectangle | Spot: tap a point to clean around it |
 |:---:|:---:|
-| ![Viomi Map card in zone mode with a drawn zone and a saved zone](https://raw.githubusercontent.com/icebaer12/viomi_local/main/docs/images/map-card-zone.png) | ![Viomi Map card in spot mode with a spot and a saved spot](https://raw.githubusercontent.com/icebaer12/viomi_local/main/docs/images/map-card-point.png) |
+| ![Animation: draw a zone on the map, start it and follow the robot](https://raw.githubusercontent.com/icebaer12/viomi_local/main/docs/images/zone-cleaning.gif) | ![Animation: tap a spot, the robot drives a square around it and cleans inside](https://raw.githubusercontent.com/icebaer12/viomi_local/main/docs/images/spot-cleaning.gif) |
+
+*Invented demo flat, simulated robot, time-lapse.*
 
 The pencil opens calibration, room assignment and *Map Card (YAML)*.
 
