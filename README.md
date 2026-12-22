@@ -136,9 +136,9 @@ find the model ID in the output of the token extractor (see below).
   (model `viomi.vacuum.v8`). The token changes when the robot is reset or paired again.
   Keep it secret: anyone with the token can control the robot.
 - For room cleaning: the robot reports its rooms only through schedules. In the Xiaomi Home or Mi Home
-  app create inactive schedules (for example at 00:00) that together contain every room once.
-  Never select "all rooms" in one schedule, and keep the schedules. The integration reads them at
-  startup and every 6 hours.
+  app create **inactive schedules set to exactly 00:00** that together contain every room once.
+  Schedules at any other time, and active ones, are ignored. Never select "all rooms" in one schedule,
+  and keep the schedules. The integration reads them at startup and every 6 hours.
 
 ## Installation
 
@@ -507,7 +507,7 @@ Changes per version: [CHANGELOG](custom_components/viomi_local/CHANGELOG.md).
 | Home Assistant asks for a new token (repair / "Reconfigure required") | The robot answered but rejected every request for 10 minutes, usually after a reset or pairing it again in the app. Read the token again with the extractor and enter it. |
 | Setup says "The robot responds but rejects the token" | Token freshly from the extractor; it changes after a reset or new pairing. 32 characters, 0–9 and a–f only. |
 | Entities become unavailable now and then | The robot drops off Wi-Fi in the dock for a few minutes; the vacuum attribute `connection_outages_today` counts this. Short dropouts are bridged automatically. |
-| No rooms for room cleaning | Inactive schedules with every room are missing in the app (see Requirements). After changes in the app, wait up to 6 hours or reload the entry. |
+| No rooms for room cleaning | The schedules in the app are missing, active, or not set to exactly 00:00, or one of them contains "all rooms" (see Requirements). After changes in the app, wait up to 6 hours or reload the entry. |
 | Room cleaning asks to map the areas again | Rooms were changed in the app, which creates new room IDs. Assign the areas again (vacuum entity → cog). |
 | Rooms on the map are not detected | Use a screenshot of the **area editor** from Xiaomi Home or Mi Home; see [Known limitations](#known-limitations). |
 | No trail or current room | Positions only exist while the robot is really cleaning; calibrate the map first. |
