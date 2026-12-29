@@ -15,10 +15,10 @@ from collections.abc import Callable
 from datetime import timedelta
 from pathlib import Path
 
-from homeassistant.config_entries import ConfigEntry
+from homeassistant.config_entries import SOURCE_REAUTH, ConfigEntry
 from homeassistant.const import CONF_HOST, CONF_TOKEN
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError, ServiceValidationError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.event import async_call_later, async_track_time_change
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
@@ -35,6 +35,7 @@ from .const import (
     CONF_MUTE_DELAY,
     DEFAULT_CHARGE_WATCH,
     CONSUMABLES_EVERY,
+    EXTRA_RETRY,
     DEFAULT_BIN_THRESHOLD,
     DEFAULT_BIN_THRESHOLD_COMBO,
     DEFAULT_LIFETIMES,
@@ -63,8 +64,10 @@ from .const import (
     SCAN_DOCKED,
     BIN_WATCH_AFTER_DOCK,
     TOKEN_FAIL_AFTER,
+    TOKEN_FAIL_AFTER_ACTIVE,
     TOKEN_FAIL_MIN_ATTEMPTS,
     START_VERIFY_SECONDS,
+    UNKNOWN_STATE_HOLD,
     COORD_MAP,
     COORD_MM,
     COORD_ROBOT,
@@ -85,6 +88,7 @@ from .parsing import (
     DIRECTION_STOP,
     DIRECTIONS,
     FAN_SPEED,
+    KNOWN_RUN_STATES,
     POSITION_RUN_STATES,
     PROPS,
     WATER_BINS,
@@ -109,6 +113,14 @@ _LOGGER = logging.getLogger(__name__)
 STORE_VERSION = 1
 
 type ViomiConfigEntry = ConfigEntry[ViomiCoordinator]
+
+
+@callback
+def async_close_reauth(hass: HomeAssistant, entry: ViomiConfigEntry) -> None:
+    """The stored token works: withdraw an open request for a new one (HA removes the repair with it)."""
+    for flow in list(entry.async_get_active_flows(hass, {SOURCE_REAUTH})):
+        _LOGGER.info("The robot answers again with the stored token, no new token needed")
+        hass.config_entries.flow.async_abort(flow["flow_id"])
 
 
 SPOT_CHECK = 0.3  # m around a spot that must touch a room (the robot cleans ~1.5 x 1.5 m)
@@ -159,12 +171,14 @@ class ViomiCoordinator(DataUpdateCoordinator[ViomiState]):
         self._learn_undock = False
         self._start_rooms: tuple[float, list[int]] = (0.0, [])  # last started room cleaning
         self._session_rooms: list[int] = []
-        self._last_consumables: float | None = None
-        self._last_rooms: float | None = None
+        self._extra_due: dict[str, float] = {}  # method -> monotonic, next additional request
+        self._unknown_since: float | None = None  # monotonic, first poll with an unknown run_state
         self._failures = 0
         self._fail_since: float | None = None  # monotonic, first failed attempt of the current series
         self._token_suspect_since: float | None = None  # reachable but no answer (wrong token?) since
         self._token_suspect_count = 0
+        self._token_refuted = False  # an answer did not match the token (stronger hint than silence)
+        self._token_replies = 0  # verified answers seen when the suspicion was last checked
         self._docked_at: float | None = None  # monotonic, when the robot docked (None: unknown or not docked)
         self._dock_prev_rs: int | None = None
         self.outages_today = 0  # dropouts since midnight (diagnostics)
@@ -244,24 +258,49 @@ class ViomiCoordinator(DataUpdateCoordinator[ViomiState]):
     # -- Polling (executor) ------------------------------------------------------------
     def _fetch(self) -> ViomiState:
         s = self._state
-        s.props = props_to_dict(self.client.send("get_prop", PROPS))
-        now = time.monotonic()
-        if self._last_consumables is None or now - self._last_consumables >= CONSUMABLES_EVERY:
-            for method, attr in (("get_consumables", "consumables_raw"), ("get_notdisturb", "dnd")):
-                try:
-                    setattr(s, attr, self.client.send(method, []))
-                except MiioDeviceError as err:
-                    _LOGGER.debug("%s not available: %s", method, err)
-            self._last_consumables = now
-        if self._last_rooms is None or now - self._last_rooms >= ROOMS_EVERY:
+        s.props = self._bridge_unknown_state(props_to_dict(self.client.send("get_prop", PROPS)))
+        for method, every in (("get_consumables", CONSUMABLES_EVERY), ("get_notdisturb", CONSUMABLES_EVERY),
+                              ("get_ordertime", ROOMS_EVERY)):
+            now = time.monotonic()
+            if now < self._extra_due.get(method, now):
+                continue
             try:
-                rooms, map_id = parse_rooms(self.client.send("get_ordertime", []))
-                if rooms:
-                    s.rooms, s.map_id = rooms, map_id
+                self._apply_extra(s, method, self.client.send(method, []))
             except MiioDeviceError as err:
-                _LOGGER.debug("get_ordertime not available: %s", err)
-            self._last_rooms = now
+                _LOGGER.debug("%s not available: %s", method, err)
+            except (MiioError, ValueError) as err:
+                # the status is valid: keep the old values and do not let the poll fail; the other
+                # additional requests follow with the next poll
+                _LOGGER.debug("%s without a usable answer (%s), next attempt in %s s", method, err, EXTRA_RETRY)
+                self._extra_due[method] = time.monotonic() + EXTRA_RETRY
+                break
+            self._extra_due[method] = now + every
         return s
+
+    @staticmethod
+    def _apply_extra(s: ViomiState, method: str, answer) -> None:
+        if method == "get_consumables":
+            s.consumables_raw = answer
+        elif method == "get_notdisturb":
+            s.dnd = answer
+        else:
+            rooms, map_id = parse_rooms(answer)
+            if rooms:
+                s.rooms, s.map_id = rooms, map_id
+
+    def _bridge_unknown_state(self, props: dict) -> dict:
+        """Now and then the robot reports an unknown run_state for a moment: keep the last values meanwhile."""
+        if props.get("run_state") in KNOWN_RUN_STATES:
+            self._unknown_since = None
+            return props
+        now = time.monotonic()
+        if self._unknown_since is None:
+            self._unknown_since = now
+        if self._state.props.get("run_state") not in KNOWN_RUN_STATES or now - self._unknown_since >= UNKNOWN_STATE_HOLD:
+            return props
+        _LOGGER.debug("Unknown run_state %s (err_state %s, mode %s, box_type %s), keeping the last values",
+                      *(props.get(k) for k in ("run_state", "err_state", "mode", "box_type")))
+        return self._state.props
 
     async def _async_update_data(self) -> ViomiState:
         if time.monotonic() < self._remote_until:
@@ -287,12 +326,12 @@ class ViomiCoordinator(DataUpdateCoordinator[ViomiState]):
             self.update_interval = timedelta(seconds=backoff)
             raise UpdateFailed(f"Robot not reachable: {err} (next attempt in {backoff} s)") from err
         if self._failures:
+            async_close_reauth(self.hass, self.config_entry)
             _LOGGER.debug("Robot answers again after %s failed attempt(s), %.0f s without answer",
                           self._failures, time.monotonic() - (self._fail_since or time.monotonic()))
         self._failures = 0
         self._fail_since = None
-        self._token_suspect_since = None
-        self._token_suspect_count = 0
+        self._reset_token_suspicion()
 
         session_before = self.tracker.session
         finished, dirty = self.tracker.update(state.props, dt_util.now())
@@ -315,7 +354,8 @@ class ViomiCoordinator(DataUpdateCoordinator[ViomiState]):
         else:
             self._docked_at = None
         self._dock_prev_rs = rs
-        if rs in ACTIVE_RUN_STATES or is_remote(state.props):
+        if rs in ACTIVE_RUN_STATES or is_remote(state.props) or (
+                self._unknown_since is not None and rs in KNOWN_RUN_STATES):  # bridged: look again soon
             interval = self.scan_active
         elif rs == 5 and self._watch_bin(now):
             interval = min(SCAN_BIN_WATCH, self.scan_docked)  # do not miss the removal of the bin
@@ -336,17 +376,29 @@ class ViomiCoordinator(DataUpdateCoordinator[ViomiState]):
         return (p.area_since_empty > 0 and self._docked_at is not None
                 and now - self._docked_at < BIN_WATCH_AFTER_DOCK)
 
+    def _reset_token_suspicion(self) -> None:
+        self._token_suspect_since, self._token_suspect_count, self._token_refuted = None, 0, False
+        self._token_replies = self.client.valid_replies
+
     def _check_token(self, err: Exception, now: float) -> None:
-        """Ask for a new token when the robot stays reachable but answers no request for a long time."""
+        """Ask for a new token when the robot stays reachable but answers no request for a long time.
+
+        Silence is no proof: a robot with a wrong token is as silent as one that hangs. Polling therefore
+        goes on, and the request is withdrawn as soon as the robot answers (async_close_reauth).
+        """
+        if self.client.valid_replies != self._token_replies:
+            self._reset_token_suspicion()  # something was answered in the meantime: the token is right
         if not isinstance(err, (MiioNoReply, MiioTokenError)):
-            self._token_suspect_since, self._token_suspect_count = None, 0  # offline: not a token problem
+            self._reset_token_suspicion()  # offline: not a token problem
             return
         if self._token_suspect_since is None:
             self._token_suspect_since = now
         self._token_suspect_count += 1
-        if (now - self._token_suspect_since >= TOKEN_FAIL_AFTER
-                and self._token_suspect_count >= TOKEN_FAIL_MIN_ATTEMPTS):
-            raise ConfigEntryAuthFailed(translation_domain=DOMAIN, translation_key="token_rejected") from err
+        self._token_refuted |= isinstance(err, MiioTokenError)
+        away = self.data is not None and self.data.run_state in ACTIVE_RUN_STATES
+        limit = TOKEN_FAIL_AFTER_ACTIVE if away and not self._token_refuted else TOKEN_FAIL_AFTER
+        if now - self._token_suspect_since >= limit and self._token_suspect_count >= TOKEN_FAIL_MIN_ATTEMPTS:
+            self.config_entry.async_start_reauth(self.hass)  # does nothing while a request is already open
 
     def _count_outage(self) -> None:
         today = dt_util.now().date()
@@ -1038,7 +1090,7 @@ class ViomiCoordinator(DataUpdateCoordinator[ViomiState]):
             return
         if rooms:
             self._state.rooms, self._state.map_id = rooms, map_id
-            self._last_rooms = time.monotonic()
+            self._extra_due["get_ordertime"] = time.monotonic() + ROOMS_EVERY
             self.async_update_listeners()
 
     async def async_bin_emptied(self) -> None:

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 DOMAIN = "viomi_local"
-VERSION = "0.6.0"
+VERSION = "0.6.1b1"
 
 # Models with the same miIO command set (python-miio "viomivacuum"). Verified = confirmed by a real installation;
 # the others can be set up with a note and become verified after positive test reports.
@@ -47,6 +47,7 @@ SCAN_DOCKED = 30  # s, docked/idle
 SCAN_BIN_WATCH = 5  # s, docked: bin full, water tank hint, or shortly after docking with area to empty
 BIN_WATCH_AFTER_DOCK = 1800  # s after docking with faster polling (the bin is usually emptied then)
 TOKEN_FAIL_AFTER = 600  # s of 'reachable but no answer' before asking for a new token
+TOKEN_FAIL_AFTER_ACTIVE = 3 * 3600  # same, but the robot was last seen away from the dock (it may just hang)
 TOKEN_FAIL_MIN_ATTEMPTS = 5
 DEFAULT_MIN_CLEANING_MIN = 5
 DEFAULT_BIN_THRESHOLD = 50.0
@@ -65,9 +66,11 @@ MAX_BACKOFF = 300
 TOLERATE_ACTIVE = 60  # s without an answer that count as a dropout while away from the dock (last values are kept)
 TOLERATE_DOCKED = 300  # s in the dock: nothing changes there, Wi-Fi reconnects can take a few minutes
 RETRY_INTERVAL = 10  # s until the next attempt during a dropout
+UNKNOWN_STATE_HOLD = 60  # s an unknown run_state is bridged with the last known values
 
 CONSUMABLES_EVERY = 600
 ROOMS_EVERY = 6 * 3600
+EXTRA_RETRY = 120  # s until the next attempt when one of these additional requests stays unanswered
 
 # Map (stage 3)
 POSITION_INTERVAL = 1.5  # s; the get_curpos buffer is cleared about every 10 s -> poll often enough

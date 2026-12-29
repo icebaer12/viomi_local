@@ -12,12 +12,12 @@ from homeassistant.components.http import StaticPathConfig
 from homeassistant.const import CONF_HOST, CONF_TOKEN, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
-from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
+from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.typing import ConfigType
 
 from .const import CARD_URL, DOMAIN, OBSOLETE_OPTIONS, TOKEN_FAIL_AFTER, VERSION
-from .coordinator import ViomiConfigEntry, ViomiCoordinator
+from .coordinator import ViomiConfigEntry, ViomiCoordinator, async_close_reauth
 from .miio import MiioClient, MiioError, MiioNoReply, MiioTokenError
 from .services import async_setup_services
 
@@ -60,11 +60,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ViomiConfigEntry) -> boo
     try:
         info = await hass.async_add_executor_job(probe.info)
     except (MiioNoReply, MiioTokenError) as err:
-        # reachable, but the requests are not answered: retry for a while, then ask for the token
+        # reachable, but the requests are not answered: after a while ask for the token, but keep trying
+        # (the robot may just hang; the request is withdrawn as soon as it answers)
         since = _TOKEN_SUSPECT.setdefault(entry.entry_id, time.monotonic())
         if time.monotonic() - since >= TOKEN_FAIL_AFTER:
-            _TOKEN_SUSPECT.pop(entry.entry_id, None)
-            raise ConfigEntryAuthFailed(translation_domain=DOMAIN, translation_key="token_rejected") from err
+            entry.async_start_reauth(hass)  # does nothing while a request is already open
         raise ConfigEntryNotReady(translation_domain=DOMAIN, translation_key="no_reply") from err
     except MiioError as err:
         _TOKEN_SUSPECT.pop(entry.entry_id, None)
@@ -75,6 +75,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ViomiConfigEntry) -> boo
     finally:
         await hass.async_add_executor_job(probe.close)
     _TOKEN_SUSPECT.pop(entry.entry_id, None)
+    async_close_reauth(hass, entry)
 
     coordinator = ViomiCoordinator(hass, entry, info)
     await coordinator.async_setup()
@@ -94,6 +95,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ViomiConfigEntry) -> bo
 
 async def async_remove_entry(hass: HomeAssistant, entry: ViomiConfigEntry) -> None:
     """Delete stored counters, trails and the map image when the integration is removed."""
+    _TOKEN_SUSPECT.pop(entry.entry_id, None)
     for key in (f"{DOMAIN}.{entry.entry_id}", f"{DOMAIN}.{entry.entry_id}.map"):
         await Store(hass, 1, key).async_remove()
     folder = Path(hass.config.path(".storage", DOMAIN, entry.entry_id))

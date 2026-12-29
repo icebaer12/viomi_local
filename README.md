@@ -489,7 +489,8 @@ every 30 s in the dock. In the dock it polls every 5 s while "Dust bin full" or 
 during the first 30 minutes after docking when there is area to empty, so that the removal of the bin is
 noticed. If you empty the bin outside these times, press *Dust bin: confirm emptied*. To update more often, call `homeassistant.update_entity` from an automation. Short
 Wi-Fi dropouts are tolerated: the last values stay for up to 1 minute (5 minutes in the dock) before
-entities become unavailable.
+entities become unavailable. If the robot reports an unknown status for a moment, the last values stay for up
+to 1 minute and the integration looks again after 5 s.
 
 ## Updating
 
@@ -504,8 +505,8 @@ Changes per version: [CHANGELOG](custom_components/viomi_local/CHANGELOG.md).
 | Problem | What to check |
 |---|---|
 | Setup says "No response from the robot" | IP address correct and the robot online in the app; Home Assistant can reach UDP port 54321 (no VLAN or firewall in between, no guest Wi-Fi with client isolation). |
-| Home Assistant asks for a new token (repair / "Reconfigure required") | The robot answered but rejected every request for 10 minutes, usually after a reset or pairing it again in the app. Read the token again with the extractor and enter it. |
-| Setup says "The robot responds but rejects the token" | Token freshly from the extractor; it changes after a reset or new pairing. 32 characters, 0–9 and a–f only. |
+| Home Assistant asks for a new token (repair / "Reconfigure required") | The robot was reachable but answered no request for 10 minutes (3 hours if it was last seen cleaning). After a reset or pairing it again in the app, read the token again with the extractor and enter it. If the token has not changed, just wait: the integration keeps trying, and the request disappears when the robot answers again. |
+| Setup says "The robot is reachable but does not answer requests with this token" | Token freshly from the extractor; it changes after a reset or new pairing. 32 characters, 0–9 and a–f only. |
 | Entities become unavailable now and then | The robot drops off Wi-Fi in the dock for a few minutes; the vacuum attribute `connection_outages_today` counts this. Short dropouts are bridged automatically. |
 | No rooms for room cleaning | The schedules in the app are missing, active, or not set to exactly 00:00, or one of them contains "all rooms" (see Requirements). After changes in the app, wait up to 6 hours or reload the entry. |
 | Room cleaning asks to map the areas again | Rooms were changed in the app, which creates new room IDs. Assign the areas again (vacuum entity → cog). |

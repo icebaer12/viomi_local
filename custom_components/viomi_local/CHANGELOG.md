@@ -1,5 +1,17 @@
 # Changelog – Viomi Vacuum (Local)
 
+## 0.6.1 (unreleased)
+
+- Fixed: when the robot was reachable but answered no request for 10 minutes, the integration asked for a new
+  token and stopped polling, even if the token was right. It now keeps polling and withdraws the request as soon
+  as the robot answers. If the robot was last seen away from the dock, it asks only after 3 hours of silence.
+- Fixed: an unanswered request for consumables, do-not-disturb times or rooms made the whole poll fail. The old
+  values stay now, and the status is still updated.
+- Fixed: when the robot reported an unknown status for a moment, e.g. shortly after the start, the vacuum became
+  "unknown" and neither status nor position were updated for 30 s. The last values now stay for up to 1 minute
+  and the next poll follows after 5 s.
+- The messages about the token explain that the robot may just not be responding.
+
 ## 0.6.0 (2026-12-21) – Zones and spot cleaning
 
 0.6.0 includes 0.5.0, which had no release of its own.

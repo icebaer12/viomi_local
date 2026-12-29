@@ -22,6 +22,7 @@ RUN_STATE = {
     -1: "unknown", 0: "idle_not_docked", 1: "idle", 2: "paused", 3: "cleaning",
     4: "returning", 5: "docked", 6: "vacuuming_and_mopping", 7: "mopping",
 }
+KNOWN_RUN_STATES = {0, 1, 2, 3, 4, 5, 6, 7}  # everything else (e.g. -1) appears now and then for a moment
 CLEANING_RUN_STATES = {3, 6, 7}
 ACTIVE_RUN_STATES = {2, 3, 4, 6, 7}  # fast polling
 POSITION_RUN_STATES = {2, 3, 4, 6, 7}  # get_curpos returns points here (not during remote control)

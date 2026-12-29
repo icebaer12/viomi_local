@@ -9,11 +9,11 @@ from unittest.mock import patch
 
 import pytest
 
-from homeassistant.config_entries import ConfigEntryState
+from homeassistant.config_entries import SOURCE_REAUTH, ConfigEntryState
 from homeassistant.const import ATTR_ENTITY_ID
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
-from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import entity_registry as er, issue_registry as ir
 from homeassistant.helpers.entity_platform import async_get_platforms
 from homeassistant.helpers.update_coordinator import UpdateFailed
 from homeassistant.util import dt as dt_util
@@ -21,7 +21,7 @@ from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
 
 from custom_components.viomi_local import diagnostics
 from custom_components.viomi_local.const import DOMAIN, MAX_UPLOAD_BYTES
-from custom_components.viomi_local.miio import MiioDeviceError, MiioTimeout
+from custom_components.viomi_local.miio import MiioDeviceError, MiioNoReply, MiioTimeout
 
 from .conftest import DEVICE_ID
 from .fake_robot import FakeRobot
@@ -296,17 +296,117 @@ async def test_dropouts_and_failure(hass: HomeAssistant, coordinator, robot) -> 
     await settle(hass, robot, coordinator)
 
 
-async def test_wrong_token_starts_reauth(hass: HomeAssistant, entry: MockConfigEntry, coordinator, robot) -> None:
-    from custom_components.viomi_local.miio import MiioNoReply
+def token_requests(hass: HomeAssistant) -> list:
+    return [f for f in hass.config_entries.flow.async_progress_by_handler(DOMAIN)
+            if f["context"]["source"] == SOURCE_REAUTH]
 
+
+async def test_silent_robot_token_request_and_recovery(
+    hass: HomeAssistant, entry: MockConfigEntry, coordinator, robot
+) -> None:
+    """Silence for more than 10 minutes in the dock: ask for the token, keep polling, withdraw it on recovery."""
     robot.errors["get_prop"] = MiioNoReply("No answer to get_prop")
     for _ in range(6):
         robot.clock.t += 150
         await refresh(hass, coordinator)
-    await hass.async_block_till_done()
-    flows = hass.config_entries.flow.async_progress_by_handler(DOMAIN)
-    assert any(f["context"]["source"] == "reauth" for f in flows)
+    assert len(token_requests(hass)) == 1
+    assert ir.async_get(hass).issues.get(("homeassistant", f"config_entry_reauth_{DOMAIN}_{entry.entry_id}"))
+    assert not coordinator.last_update_success
+    assert coordinator._unsub_refresh is not None  # Home Assistant goes on polling
+
     robot.errors.clear()
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=400))  # the next regular poll
+    await until(lambda: coordinator.last_update_success, "recovery")
+    await hass.async_block_till_done()
+    assert hass.states.get(VACUUM).state == "docked"
+    assert token_requests(hass) == []
+    assert not ir.async_get(hass).issues.get(("homeassistant", f"config_entry_reauth_{DOMAIN}_{entry.entry_id}"))
+    await settle(hass, robot, coordinator)
+
+
+@pytest.fixture
+def no_position_loop(coordinator):
+    """The position loop moves the simulated clock on its own; exact times need it switched off."""
+    with patch.object(coordinator, "_ensure_position_loop"):
+        yield
+
+
+async def test_silent_robot_while_cleaning(hass: HomeAssistant, coordinator, robot, no_position_loop) -> None:
+    """Hangs while cleaning (issue #4): no token request for up to 3 hours."""
+    robot.props.update(run_state=3, err_state=0)
+    await refresh(hass, coordinator)
+    robot.errors["get_prop"] = MiioNoReply("No answer to get_prop")
+    for _ in range(20):
+        robot.clock.t += 300
+        await refresh(hass, coordinator)
+    assert not coordinator.last_update_success and token_requests(hass) == []
+    for _ in range(18):
+        robot.clock.t += 300
+        await refresh(hass, coordinator)
+    assert len(token_requests(hass)) == 1
+    robot.errors.clear()
+    await settle(hass, robot, coordinator)
+    assert token_requests(hass) == []
+
+
+async def test_recovery_keeps_reconfigure_open(hass: HomeAssistant, entry: MockConfigEntry, coordinator, robot) -> None:
+    result = await entry.start_reconfigure_flow(hass)
+    robot.errors["get_prop"] = MiioNoReply("No answer to get_prop")
+    await refresh(hass, coordinator)
+    robot.errors.clear()
+    await refresh(hass, coordinator)
+    assert coordinator.last_update_success
+    assert [f["flow_id"] for f in hass.config_entries.flow.async_progress_by_handler(DOMAIN)] == [result["flow_id"]]
+    hass.config_entries.flow.async_abort(result["flow_id"])
+
+
+@pytest.mark.parametrize("error", [MiioNoReply("x"), MiioTimeout("x"), ValueError("no JSON")])
+async def test_silent_additional_request_keeps_status(hass: HomeAssistant, coordinator, robot, error) -> None:
+    """Only the consumables stay unanswered: status valid, old values kept, no token request, others continue."""
+    before = coordinator.data.consumables_raw
+    robot.errors["get_consumables"] = error
+    coordinator._extra_due.clear()
+    n = len(robot.calls)
+    for _ in range(8):
+        robot.clock.t += 121
+        await refresh(hass, coordinator)
+        assert coordinator.last_update_success and coordinator._failures == 0
+    methods = [m for m, _p in robot.calls[n:]]
+    assert methods.count("get_consumables") == 8
+    assert "get_notdisturb" in methods and "get_ordertime" in methods
+    assert coordinator.data.consumables_raw == before and coordinator.outages_today == 0
+    assert token_requests(hass) == []
+    n = len(robot.calls)
+    robot.clock.t += 5
+    await refresh(hass, coordinator)
+    assert "get_consumables" not in [m for m, _p in robot.calls[n:]]  # not with every poll
+    robot.errors.clear()
+    await settle(hass, robot, coordinator)
+
+
+@pytest.mark.parametrize(("run_state", "state"), [(3, "cleaning"), (5, "docked")])
+async def test_unknown_run_state_is_bridged(
+    hass: HomeAssistant, coordinator, robot, no_position_loop, run_state, state
+) -> None:
+    """An unknown run_state for a moment: last values stay, next look after 5 s, not 30 s."""
+    robot.props.update(run_state=run_state, err_state=0)
+    await refresh(hass, coordinator)
+    area, session = coordinator.persisted.area_since_empty, coordinator.tracker.session
+    good = dict(robot.props)
+    robot.props.update(run_state=-1, box_type=0)
+    for _ in range(2):
+        robot.clock.t += 30
+        await refresh(hass, coordinator)
+        assert hass.states.get(VACUUM).state == state
+        assert coordinator.update_interval == timedelta(seconds=5)
+    assert coordinator.persisted.area_since_empty == area and coordinator.tracker.session is session
+    robot.clock.t += 31  # too long: show it
+    await refresh(hass, coordinator)
+    assert hass.states.get(VACUUM).state == "unknown"
+    robot.props.update(good)
+    await refresh(hass, coordinator)
+    assert hass.states.get(VACUUM).state == state and coordinator._unknown_since is None
+    await settle(hass, robot, coordinator)
 
 
 async def test_midnight_and_unload(hass: HomeAssistant, entry: MockConfigEntry, coordinator, robot) -> None:
@@ -617,7 +717,7 @@ async def test_fetch_rooms_failure(hass: HomeAssistant, coordinator, robot) -> N
     assert coordinator.data.rooms
     robot.errors["get_consumables"] = MiioDeviceError("get_consumables", {"code": -1})
     robot.errors["get_ordertime"] = MiioDeviceError("get_ordertime", {"code": -1})
-    coordinator._last_consumables = coordinator._last_rooms = None
+    coordinator._extra_due.clear()
     await refresh(hass, coordinator)
     assert coordinator.last_update_success
     robot.errors.clear()

@@ -30,7 +30,7 @@ class MiioTimeout(MiioError):
 
 
 class MiioNoReply(MiioTimeout):
-    """The robot answers hello (reachable) but not the encrypted request: usually a wrong token."""
+    """The robot answers hello (reachable) but not the encrypted request: wrong token or a hung robot."""
 
 
 class MiioTokenError(MiioError):
@@ -54,6 +54,7 @@ class MiioClient:
         self._key = hashlib.md5(token).digest()
         self._iv = hashlib.md5(self._key + token).digest()
         self.device_id = 0
+        self.valid_replies = 0  # answers verified with the token (any of them proves that the token is right)
         self._ip: str | None = None  # resolved address; answers from other senders are ignored
         self._stamp = 0
         self._stamp_at = 0.0
@@ -170,6 +171,7 @@ class MiioClient:
                     if len(data) == 32:
                         continue  # late hello answer
                     resp = self._parse(data)
+                    self.valid_replies += 1
                     if resp.get("id") == self._msg_id:
                         break
             except socket.timeout:

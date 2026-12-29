@@ -123,13 +123,20 @@ class FakeClient:
     def __init__(self, host, token, timeout: float = 4.0, retries: int = 2) -> None:
         self.host, self.token = host, token
         self.device_id = DEVICE_ID
+        self.valid_replies = 0
 
     def _hello(self) -> None:
         if self.robot.offline:
             raise MiioTimeout("No answer from the robot")
 
     def send(self, method, params=None, timeout=None, retries=None):
-        return self.robot.handle(method, params or [])
+        try:
+            result = self.robot.handle(method, params or [])
+        except MiioDeviceError:
+            self.valid_replies += 1  # an error object is a verified answer, too
+            raise
+        self.valid_replies += 1
+        return result
 
     def info(self) -> dict:
         return self.robot.handle("miIO.info", [])

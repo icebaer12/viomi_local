@@ -138,6 +138,7 @@ def test_wrong_token_is_no_reply(robot: Robot) -> None:
     with pytest.raises(miio.MiioNoReply):
         c.send("get_prop", [])
     assert robot.calls == []  # the robot could not decrypt anything
+    assert c.valid_replies == 0
 
 
 def test_offline_is_timeout_not_no_reply(robot: Robot) -> None:
@@ -153,6 +154,7 @@ def test_lost_packet_is_retried(robot: Robot) -> None:
     robot.drop_requests = 1
     assert c.send("get_prop", []) == ["ok"]
     assert robot.calls == ["get_prop", "get_prop"]
+    assert c.valid_replies == 1
 
 
 def test_device_errors(robot: Robot) -> None:
@@ -164,6 +166,7 @@ def test_device_errors(robot: Robot) -> None:
     robot.handlers["bad"] = lambda p: {"error": {"code": -32601, "message": "Method not found."}}
     with pytest.raises(miio.MiioDeviceError):
         c.send("bad", [], timeout=0.02, retries=0)
+    assert c.valid_replies == 3  # error objects are verified with the token, too
 
 
 @pytest.mark.parametrize(

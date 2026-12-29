@@ -27,7 +27,7 @@
       },
       "reauth_confirm": {
         "title": "New token for {name}",
-        "description": "The robot answers but no longer accepts its token, e.g. after a reset or pairing it again in the app. Enter the current token.",
+        "description": "The robot is reachable but has not answered any request for a long time. Its token may have changed, e.g. after a reset or pairing it again in the app. In that case enter the current token. If the token is unchanged, you do not need to do anything: the integration keeps trying, and this message disappears as soon as the robot answers.",
         "data": {
           "token": "Token"
         },
@@ -42,7 +42,7 @@
     },
     "error": {
       "cannot_connect": "No response from the robot. Check IP address and network.",
-      "invalid_token": "The robot responds but rejects the token.",
+      "invalid_token": "The robot is reachable but does not answer requests with this token. Check the token. If it is correct, the robot may not be responding at the moment: try again later.",
       "invalid_token_format": "The token must be 32 hex characters (0-9, a-f).",
       "unsupported_model": "Unsupported model. This integration works with viomi.vacuum.v6, v7, v8, v10 and v13 (miIO). Newer Viomi models that only speak MIoT are not supported.",
       "unknown": "Unexpected error, see log."
@@ -624,9 +624,6 @@
     },
     "no_region_here": {
       "message": "There is no room area at this spot. Please tap inside a room."
-    },
-    "token_rejected": {
-      "message": "The robot answers but no longer accepts the token. Please enter the new token."
     },
     "no_reply": {
       "message": "The robot answers but does not respond to requests. If this persists, the token has probably changed."
