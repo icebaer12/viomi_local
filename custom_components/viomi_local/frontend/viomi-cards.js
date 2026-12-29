@@ -28,6 +28,8 @@ const HEARTBEAT_MS = 250; // the integration stops after 600 ms without a heartb
 const TEXT = {
   de: {
     exit: "Fernsteuerung beenden", dock: "Zum Dock", hint: "Ziehen zum Fahren", missing: "Entität fehlt",
+    no_entity: "Bitte einen Saugroboter angeben (entity: vacuum.…)",
+    about_map: "Karte mit Räumen, Fahrspur und Kalibrierung (viomi_local)", about_remote: "Joystick zur Fernsteuerung (viomi_local)",
     entity: "Saugroboter", title: "Titel (optional)", show_hint: "Hinweistext anzeigen", show_actions: "Button „Zum Dock“ anzeigen",
     haptic: "Vibration beim Richtungswechsel", off: "Aus", light: "Leicht", medium: "Mittel", heavy: "Stark",
     map_entity: "Karten-Entität (optional, sonst automatisch)", show_controls: "Reinigen, Pause und Zum Dock unter der Karte",
@@ -72,6 +74,8 @@ const TEXT = {
   },
   en: {
     exit: "Exit remote control", dock: "Dock", hint: "Drag to drive", missing: "Entity missing",
+    no_entity: "Please specify a vacuum (entity: vacuum.…)",
+    about_map: "Map with rooms, trail and calibration (viomi_local)", about_remote: "Joystick for remote control (viomi_local)",
     entity: "Vacuum", title: "Title (optional)", show_hint: "Show hint", show_actions: "Show 'Dock' button",
     haptic: "Vibration on direction change", off: "Off", light: "Light", medium: "Medium", heavy: "Strong",
     map_entity: "Map entity (optional, otherwise automatic)", show_controls: "Clean, pause and dock below the map",
@@ -116,6 +120,9 @@ const TEXT = {
   },
 };
 const lang = (hass) => (((hass && hass.language) || "en").startsWith("de") ? TEXT.de : TEXT.en);
+// texts outside of a card (card picker, configuration errors): there is no hass object yet
+const pageLang = () => lang((document.querySelector("home-assistant") || {}).hass
+  || { language: document.documentElement.lang || navigator.language });
 // everything from attributes that goes into HTML strings is escaped (room names come from the robot)
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
@@ -276,7 +283,7 @@ class ViomiRemoteCard extends HTMLElement {
   }
 
   setConfig(config) {
-    if (!config || !config.entity) throw new Error("entity (vacuum.…) fehlt");
+    if (!config || !config.entity) throw new Error(pageLang().no_entity);
     // show_map/default_view/map_entity from 0.3.x are ignored: the map has its own card since 0.3.6
     this._config = { show_hint: true, show_actions: true, haptic: "heavy", ...config };
     if (this._built) this._applyConfig();
@@ -438,7 +445,7 @@ class ViomiMapCard extends HTMLElement {
   }
 
   setConfig(config) {
-    if (!config || !config.entity) throw new Error("entity (vacuum.…) fehlt");
+    if (!config || !config.entity) throw new Error(pageLang().no_entity);
     this._config = { show_controls: true, ...config };
     const mh = String(this._config.max_height || "").trim();
     this._maxHeight = /^\d+(\.\d+)?(px|vh|%|em|rem)$/.test(mh) ? mh : "";
@@ -1302,8 +1309,8 @@ if (!customElements.get("viomi-map-card")) {
   define("viomi-map-card", ViomiMapCard);
   window.customCards = window.customCards || [];
   window.customCards.push(
-    { type: "viomi-map-card", name: "Viomi Map", description: "Karte mit Räumen, Fahrspur und Kalibrierung (viomi_local)", preview: false },
-    { type: "viomi-remote-card", name: "Viomi Remote", description: "Joystick zur Fernsteuerung (viomi_local)", preview: false },
+    { type: "viomi-map-card", name: "Viomi Map", get description() { return pageLang().about_map; }, preview: false },
+    { type: "viomi-remote-card", name: "Viomi Remote", get description() { return pageLang().about_remote; }, preview: false },
   );
   console.info(`%c VIOMI-CARDS %c ${CARD_VERSION} `, "background:#3b6fd8;color:#fff", "background:#2fc6b8;color:#fff");
 }

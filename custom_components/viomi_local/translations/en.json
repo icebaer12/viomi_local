@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Viomi vacuum (local)",
-        "description": "Connect a Viomi robot vacuum over the local network, without cloud. Verified: Mi Robot Vacuum-Mop P (STYTJ02YM / STYJ02YM, viomi.vacuum.v8). Not tested yet but expected to work: viomi.vacuum.v6, v7, v10, v13.",
+        "description": "Connect a Viomi robot vacuum over the local network, without cloud. Verified: Mi Robot Vacuum-Mop P (STYTJ02YM / STYJ02YM, viomi.vacuum.v8) and its China version (STY02YM, viomi.vacuum.v7). Not tested yet but expected to work: viomi.vacuum.v6, v10, v13.",
         "data": {
           "host": "IP address",
           "token": "Token"

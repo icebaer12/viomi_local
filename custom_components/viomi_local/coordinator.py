@@ -123,6 +123,13 @@ def async_close_reauth(hass: HomeAssistant, entry: ViomiConfigEntry) -> None:
         hass.config_entries.flow.async_abort(flow["flow_id"])
 
 
+# requests in addition to the status: (method, seconds between two requests)
+EXTRA_REQUESTS = (
+    ("get_consumables", CONSUMABLES_EVERY),
+    ("get_notdisturb", CONSUMABLES_EVERY),
+    ("get_ordertime", ROOMS_EVERY),
+)
+
 SPOT_CHECK = 0.3  # m around a spot that must touch a room (the robot cleans ~1.5 x 1.5 m)
 
 # settings the robot may reset with set_uploadmap (zone and spot cleaning) and the command that sets them
@@ -259,8 +266,8 @@ class ViomiCoordinator(DataUpdateCoordinator[ViomiState]):
     def _fetch(self) -> ViomiState:
         s = self._state
         s.props = self._bridge_unknown_state(props_to_dict(self.client.send("get_prop", PROPS)))
-        for method, every in (("get_consumables", CONSUMABLES_EVERY), ("get_notdisturb", CONSUMABLES_EVERY),
-                              ("get_ordertime", ROOMS_EVERY)):
+        # the longest due first: one that is never answered must not keep the others from being asked
+        for method, every in sorted(EXTRA_REQUESTS, key=lambda r: self._extra_due.get(r[0], 0.0)):
             now = time.monotonic()
             if now < self._extra_due.get(method, now):
                 continue

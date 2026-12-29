@@ -10,14 +10,17 @@ Local Home Assistant integration for the **Mi Robot Vacuum-Mop P** (STYTJ02YM / 
 It talks to the robot directly on your network over the miIO protocol, without the Xiaomi cloud: room
 and zone cleaning, spot cleaning, a live map with rooms and trail, dashboard cards, consumables and dust bin
 reminders. Set it up in the UI, configure the map in the card – no YAML or code needed.
-Other Viomi models with the same commands (`viomi.vacuum.v6`, `v7`, `v10`, `v13`) can be set up too, but
-are not tested yet (see [Supported devices](#supported-devices)).
+The `viomi.vacuum.v7` (STY02YM) has been confirmed by a user. Other Viomi models with the same commands
+(`viomi.vacuum.v6`, `v10`, `v13`) can be set up too, but are not tested yet (see
+[Supported devices](#supported-devices)).
 
-> **Testers wanted!** So far this integration has been tested on **one** real Home Assistant installation
-> with **one** robot (firmware 3.5.3_0017). If you own this or one of the untested models, you are very welcome to try it – and
+> **Testers wanted!** So far **two** models are confirmed: the `v8` by myself (firmware 3.5.3_0017) and the
+> `v7` by a user (firmware 3.5.3_0047). If you own one of these or one of the untested models, you are very welcome to try it – and
 > please tell me how it works for you with a short
 > [test report](https://github.com/icebaer12/viomi_local/issues/new/choose) ("works" or "does not work",
 > type code, firmware, what you noticed). Bug reports and ideas are just as welcome.
+
+**Do you like this integration?** Then I'd be happy about a ⭐ on [GitHub](https://github.com/icebaer12/viomi_local). It also helps other owners of this robot to find it.
 
 | Viomi Map while cleaning | Selecting rooms on the map | Viomi Remote (joystick) |
 |:---:|:---:|:---:|
@@ -110,13 +113,13 @@ Other community projects for this robot:
 | Device | Model ID | Status |
 |---|---|---|
 | Mi Robot Vacuum-Mop P (STYTJ02YM / STYJ02YM) | `viomi.vacuum.v8` | **Verified**, tested with firmware 3.5.3_0017 |
-| Mi Robot Vacuum-Mop P, China version (STY02YM) | `viomi.vacuum.v7` | Not tested yet – testers wanted |
+| Mi Robot Vacuum-Mop P, China version (STY02YM) | `viomi.vacuum.v7` | **Confirmed by a user** with firmware 3.5.3_0047 |
 | Viomi V2 / V2 Pro (V-RVCLM21B) | `viomi.vacuum.v6` | Not tested yet – testers wanted |
 | Viomi (model ID `viomi.vacuum.v10`) | `viomi.vacuum.v10` | Not tested yet – testers wanted |
 | Viomi (model ID `viomi.vacuum.v13`) | `viomi.vacuum.v13` | Not tested yet – testers wanted |
 | Newer Viomi models that only speak MIoT (e.g. S9, SE: `v18`, `v19`, `v23`) | – | Not supported; setup stops with "unsupported model" |
 
-The untested models use the same miIO commands as the verified one (the same command set as in
+The untested models use the same miIO commands as the verified ones (the same command set as in
 python-miio), so they are expected to work. The setup shows a short note for them. A
 [test report](https://github.com/icebaer12/viomi_local/issues/new/choose) ("works" / "does not work",
 type code, firmware) marks a model as verified – thank you!
@@ -549,7 +552,11 @@ problem and attach the log and the diagnostics (see [Privacy](#privacy)).
 
 ## Known limitations
 
-- Only `viomi.vacuum.v8` is verified; `v6`, `v7`, `v10` and `v13` are expected to work but not tested yet.
+- Only `viomi.vacuum.v8` (my own robot) and `v7` (confirmed by a user) are verified; `v6`, `v10` and `v13` are
+  expected to work but not tested yet.
+- If you block the robot's internet access in your router: a `v8` (firmware 3.5.3_0017) cleaned normally in a
+  20-minute test. A user reported that a `v7` (firmware 3.5.3_0047) starts cleaning but stops answering Home
+  Assistant after about 30 seconds. If you see this, allow the robot to access the internet.
 - Positions are only available while cleaning.
 - Room detection is tuned to the colours of the Xiaomi Home/Mi Home app. Pastel colours of the newer
   Viomi app and adjacent rooms with the same colour are not separated.
@@ -575,6 +582,8 @@ problem and attach the log and the diagnostics (see [Privacy](#privacy)).
 - Questions, bugs and feature requests: [issues](https://github.com/icebaer12/viomi_local/issues).
   Please use the templates; never post your token or IP address.
 - Security problems: report them privately, see [SECURITY.md](SECURITY.md).
+- Happy with it? A ⭐ on [GitHub](https://github.com/icebaer12/viomi_local) or a short
+  [test report](https://github.com/icebaer12/viomi_local/issues/new/choose) is a great way to say thanks.
 
 ## License and disclaimer
 

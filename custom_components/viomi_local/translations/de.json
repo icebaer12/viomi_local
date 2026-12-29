@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Viomi-Saugroboter (lokal)",
-        "description": "Viomi-Saugroboter direkt im WLAN verbinden, ohne Cloud. Bestätigt: Mi Robot Vacuum-Mop P (STYTJ02YM / STYJ02YM, viomi.vacuum.v8). Noch nicht getestet, sollten aber funktionieren: viomi.vacuum.v6, v7, v10, v13.",
+        "description": "Viomi-Saugroboter direkt im WLAN verbinden, ohne Cloud. Bestätigt: Mi Robot Vacuum-Mop P (STYTJ02YM / STYJ02YM, viomi.vacuum.v8) und die China-Version (STY02YM, viomi.vacuum.v7). Noch nicht getestet, sollten aber funktionieren: viomi.vacuum.v6, v10, v13.",
         "data": {
           "host": "IP-Adresse",
           "token": "Token"

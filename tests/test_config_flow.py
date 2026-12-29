@@ -47,18 +47,29 @@ async def test_user_flow(hass: HomeAssistant, mock_validate: AsyncMock) -> None:
 
 async def test_user_flow_untested_model(hass: HomeAssistant, mock_validate: AsyncMock) -> None:
     """A model with the same commands but not tested yet: note first, then the entry."""
-    mock_validate.return_value = (DEVICE_ID, {**INFO, "model": "viomi.vacuum.v7"})
+    mock_validate.return_value = (DEVICE_ID, {**INFO, "model": "viomi.vacuum.v6"})
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {CONF_HOST: HOST, CONF_TOKEN: TOKEN}
     )
     assert result["type"] is FlowResultType.FORM
     assert result["step_id"] == "untested_model"
-    assert result["description_placeholders"] == {"model": "viomi.vacuum.v7"}
+    assert result["description_placeholders"] == {"model": "viomi.vacuum.v6"}
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert result["title"] == "Viomi V7"
+    assert result["title"] == "Viomi V6"
     assert result["data"] == {CONF_HOST: HOST, CONF_TOKEN: TOKEN}
+
+
+async def test_user_flow_confirmed_v7(hass: HomeAssistant, mock_validate: AsyncMock) -> None:
+    """Confirmed by a user (issue #4): set up without the note."""
+    mock_validate.return_value = (DEVICE_ID, {**INFO, "model": "viomi.vacuum.v7"})
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_HOST: HOST, CONF_TOKEN: TOKEN}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["title"] == "Viomi V7"
 
 
 @pytest.mark.parametrize(

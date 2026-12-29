@@ -7,8 +7,8 @@ VERSION = "0.6.1b1"
 
 # Models with the same miIO command set (python-miio "viomivacuum"). Verified = confirmed by a real installation;
 # the others can be set up with a note and become verified after positive test reports.
-VERIFIED_MODELS = ("viomi.vacuum.v8",)
-UNTESTED_MODELS = ("viomi.vacuum.v6", "viomi.vacuum.v7", "viomi.vacuum.v10", "viomi.vacuum.v13")
+VERIFIED_MODELS = ("viomi.vacuum.v8", "viomi.vacuum.v7")
+UNTESTED_MODELS = ("viomi.vacuum.v6", "viomi.vacuum.v10", "viomi.vacuum.v13")
 SUPPORTED_MODELS = VERIFIED_MODELS + UNTESTED_MODELS
 MODEL_NAMES = {
     "viomi.vacuum.v8": "Mi Robot Vacuum-Mop P (STYTJ02YM)",

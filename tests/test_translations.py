@@ -84,3 +84,28 @@ def test_card_texts_complete() -> None:
         assert sorted(set(en) - set(keys)) == [], f"card texts missing in {lang}"
         assert sorted(set(keys) - set(en)) == [], f"card texts only in {lang}"
         assert {k: v for k, v in keys.items() if v != en[k]} == {}, f"card text type/arguments differ in {lang}"
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is needed to run the cards")
+@pytest.mark.parametrize(("language", "word", "error"), [("en", "Map with rooms", "Please"), ("de-DE", "Karte mit", "Bitte"),
+                                                        ("fr", "Map with rooms", "Please")])
+def test_card_texts_without_hass(language: str, word: str, error: str) -> None:
+    """Card picker and configuration errors use the language of the page, not always German."""
+    script = r"""
+      const cards = {};
+      globalThis.HTMLElement = class { attachShadow() { return {}; } };
+      globalThis.window = globalThis;
+      globalThis.customElements = { get: (n) => cards[n], define: (n, c) => { cards[n] = c; } };
+      globalThis.document = { querySelector: () => null, documentElement: { lang: process.argv[2] } };
+      console.info = () => {};
+      (0, eval)(require('fs').readFileSync(process.argv[1], 'utf8'));
+      const out = { descriptions: window.customCards.map((c) => c.description), errors: [] };
+      for (const c of window.customCards)
+        try { new cards[c.type]().setConfig({}); } catch (e) { out.errors.push(e.message); }
+      console.log(JSON.stringify(out));
+    """
+    res = subprocess.run(["node", "-e", script, str(INTEGRATION / "frontend/viomi-cards.js"), language],
+                         capture_output=True, text=True, check=True)
+    out = json.loads(res.stdout)
+    assert out["descriptions"][0].startswith(word) and len(out["descriptions"]) == 2
+    assert len(out["errors"]) == 2 and all(e.startswith(error) for e in out["errors"])

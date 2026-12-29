@@ -11,6 +11,9 @@
   "unknown" and neither status nor position were updated for 30 s. The last values now stay for up to 1 minute
   and the next poll follows after 5 s.
 - The messages about the token explain that the robot may just not be responding.
+- The model `viomi.vacuum.v7` (STY02YM) is confirmed by a user and set up without the "not tested yet" note.
+- Fixed: card descriptions in the card picker and the "no vacuum configured" message were always in German.
+- README: notes on blocked internet access.
 
 ## 0.6.0 (2026-12-21) – Zones and spot cleaning
 
