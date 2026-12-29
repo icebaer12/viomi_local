@@ -18,7 +18,7 @@
  *   Touch and drag: up = forward, down = backward, left/right = turn; release = stop.
  *   The gamepad icon lights up in remote control mode; tapping it ends the mode.
  */
-const CARD_VERSION = "0.6.1b1";
+const CARD_VERSION = "0.6.1b2";
 const MAX_RECTS = 10; // rectangles per zone cleaning, passes included (as in the integration)
 const HAPTICS = ["off", "light", "medium", "heavy"];
 const DEADZONE = 0.25; // share of the radius without a drive command
@@ -60,7 +60,7 @@ const TEXT = {
     tool_rooms: "Räume", tool_zone: "Zone", tool_point: "Punkt",
     step_zone: "Rechteck auf der Karte aufziehen. Mehrere Zonen sind möglich.",
     step_point: "Auf die Karte tippen: Der Roboter reinigt etwa 1,5 × 1,5 m um den Punkt.",
-    clean_zones: (n) => `${n === 1 ? "Zone" : `${n} Zonen`} reinigen`, go_here: "Hier reinigen",
+    clean_zones: (n) => `${n === 1 ? "Zone" : `${n} Zonen`} reinigen`, go_here: "Hier reinigen", clean_named: (n) => `„${n}“ reinigen`,
     save: "Speichern", discard: "Alle entfernen", saved: "Gespeichert:",
     rects: (n, max) => `Rechtecke: ${n} / ${max}`, passes_hint: "Tippen auf eine Zone ändert ihre Durchgänge.",
     zone_small: "Zone zu klein: mindestens 60 cm je Seite.", rect_limit: (max) => `Höchstens ${max} Rechtecke (Zonen × Durchgänge).`,
@@ -106,7 +106,7 @@ const TEXT = {
     tool_rooms: "Rooms", tool_zone: "Zone", tool_point: "Spot",
     step_zone: "Drag a rectangle on the map. Several zones are possible.",
     step_point: "Tap the map: the robot cleans about 1.5 × 1.5 m around the spot.",
-    clean_zones: (n) => `Clean ${n === 1 ? "zone" : `${n} zones`}`, go_here: "Clean here",
+    clean_zones: (n) => `Clean ${n === 1 ? "zone" : `${n} zones`}`, go_here: "Clean here", clean_named: (n) => `Clean '${n}'`,
     save: "Save", discard: "Remove all", saved: "Saved:",
     rects: (n, max) => `Rectangles: ${n} / ${max}`, passes_hint: "Tap a zone to change its passes.",
     zone_small: "Zone too small: at least 60 cm per side.", rect_limit: (max) => `At most ${max} rectangles (zones × passes).`,
@@ -386,6 +386,8 @@ const MAP_STYLE = `
   svg.targets polygon, svg.targets rect { fill: color-mix(in srgb, var(--primary-color) 22%, transparent);
                                           stroke: var(--primary-color); stroke-width: 3; vector-effect: non-scaling-stroke; }
   svg.targets .saved { fill: transparent; stroke-dasharray: 6 4; stroke-width: 2; opacity: .8; }
+  svg.targets polygon.saved.on { fill: color-mix(in srgb, var(--primary-color) 35%, transparent); stroke-dasharray: none; stroke-width: 3; opacity: 1; }
+  svg.targets .idle, .pin.idle { opacity: .35; } /* drawn, but a saved target is selected */
   svg.targets text { fill: #fff; font-weight: 700; paint-order: stroke; stroke: var(--primary-color); stroke-width: 4px;
                      vector-effect: non-scaling-stroke; }
   .mapwrap.draw { touch-action: none; }
@@ -399,6 +401,11 @@ const MAP_STYLE = `
   .tgtnote { font-size: 0.8em; color: var(--secondary-text-color); line-height: 1.3; }
   .tgtnote.warn { color: var(--error-color, #db4437); }
   .pin.saved { background: transparent; color: #e5a50a; box-shadow: 0 0 0 2px #e5a50a; }
+  .pin.saved.on { background: var(--primary-color); color: var(--text-primary-color, #fff); box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--primary-color); }
+  .chip.on { background: var(--primary-color); color: var(--text-primary-color, #fff); }
+  .chip.idle { opacity: .5; }
+  .acts.named .act[data-tgt="run"] { flex-basis: 100%; min-width: 0; } /* own line: names can be long */
+  .acts.named .runtxt { white-space: normal; overflow-wrap: anywhere; }
   .chip button.runsaved { border-radius: 10px; padding: 2px 4px; font-weight: 500; }
   .seg { display: flex; gap: 4px; }
   .seg .chip.choice { flex: 1 1 0; justify-content: center; min-height: 36px; border-radius: 18px; } /* same height as the buttons */
@@ -441,6 +448,7 @@ class ViomiMapCard extends HTMLElement {
     this._zones = []; // drawn rectangles [x1, y1, x2, y2, passes] in image pixels
     this._drag = null;
     this._point = null;
+    this._saved = { zone: null, point: null }; // selected saved target (id), cleaned with the start button
     this._warn = ""; // short note after a rejected drawing
   }
 
@@ -794,7 +802,7 @@ class ViomiMapCard extends HTMLElement {
     }
     if (this._mode === "yaml") return;
     if (!this._mode && this._tool === "zone") return; // rectangles are drawn with the pointer events
-    if (!this._mode && this._tool === "point") { haptic("light"); this._point = [x, y]; this._update(); return; }
+    if (!this._mode && this._tool === "point") { haptic("light"); this._point = [x, y]; this._saved.point = null; this._update(); return; }
     const reg = this._regionAt(x, y);
     if (!reg) return;
     haptic("light");
@@ -856,6 +864,7 @@ class ViomiMapCard extends HTMLElement {
       else {
         haptic("light");
         this._zones.push([Math.min(x1, x2), Math.min(y1, y2), Math.max(x1, x2), Math.max(y1, y2), 1]);
+        this._saved.zone = null;
       }
     }
     this._update();
@@ -893,14 +902,16 @@ class ViomiMapCard extends HTMLElement {
     const svg = this.shadowRoot.querySelector("svg.targets");
     svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
     let html = "";
+    const sel = this._selected(a);
+    const idle = sel ? " idle" : "";
     if (!this._mode && this._tool === "zone") {
       (a.targets || []).filter((x) => x.kind === "zone").forEach((x) => (x.zones || []).forEach((poly) => {
-        html += `<polygon class="saved" points="${poly.map((p) => `${num(p[0])},${num(p[1])}`).join(" ")}"></polygon>`;
+        html += `<polygon class="saved${sel === x ? " on" : ""}" points="${poly.map((p) => `${num(p[0])},${num(p[1])}`).join(" ")}"></polygon>`;
       }));
       const rects = [...this._zones, ...(this._drag ? [this._drag] : [])];
       rects.forEach((z, i) => {
         const x = Math.min(z[0], z[2]), y = Math.min(z[1], z[3]);
-        const bad = i < this._zones.length && !this._zoneOk(z) ? ' class="bad"' : "";
+        const bad = i < this._zones.length && !this._zoneOk(z) ? ` class="bad${idle}"` : idle ? ' class="idle"' : "";
         html += `<rect${bad} x="${x}" y="${y}" width="${Math.abs(z[2] - z[0])}" height="${Math.abs(z[3] - z[1])}"></rect>`;
         const fs = Math.max(14, w / 22);
         if (i < this._zones.length) html += `<text${bad} x="${x + fs * 0.3}" y="${y + fs}" font-size="${fs}">${i + 1}</text>`;
@@ -910,8 +921,8 @@ class ViomiMapCard extends HTMLElement {
     // points as pins (the pins layer is shared with the calibration points)
     if (!this._mode && this._tool === "point") {
       const pins = (a.targets || []).filter((x) => x.kind === "point" && x.point).map((x) =>
-        `<div class="pin saved" style="left:${(num(x.point[0]) / w) * 100}%;top:${(num(x.point[1]) / h) * 100}%" title="${esc(x.name)}">●</div>`);
-      if (this._point) pins.push(`<div class="pin target${this._pointOk(this._point) ? "" : " bad"}" style="left:${(num(this._point[0]) / w) * 100}%;top:${(num(this._point[1]) / h) * 100}%">➜</div>`);
+        `<div class="pin saved${sel === x ? " on" : ""}" style="left:${(num(x.point[0]) / w) * 100}%;top:${(num(x.point[1]) / h) * 100}%" title="${esc(x.name)}">●</div>`);
+      if (this._point) pins.push(`<div class="pin target${this._pointOk(this._point) ? "" : " bad"}${idle}" style="left:${(num(this._point[0]) / w) * 100}%;top:${(num(this._point[1]) / h) * 100}%">➜</div>`);
       const p = pins.join("");
       if (this._pinsHtml !== p) { this._pinsHtml = p; this.shadowRoot.querySelector(".pins").innerHTML = p; }
     }
@@ -920,13 +931,14 @@ class ViomiMapCard extends HTMLElement {
   _updateTargets(a, t) {
     const root = this.shadowRoot;
     const zone = this._tool === "zone";
+    const sel = this._selected(a);
     root.querySelector(".targetstep").textContent = `${zone ? t.step_zone : t.step_point} ${t.nogo}`;
     const drawn = zone ? this._zones.map((z, i) =>
-      `<span class="chip${this._zoneOk(z) ? "" : " bad"}"><button class="runsaved" data-pass="${i}">${esc(t.zone_n(i + 1))} · ${z[4] || 1}×</button>` +
+      `<span class="chip${this._zoneOk(z) ? "" : " bad"}${sel ? " idle" : ""}"><button class="runsaved" data-pass="${i}">${esc(t.zone_n(i + 1))} · ${z[4] || 1}×</button>` +
       `<button data-unzone="${i}" title="${t.delete}">✕</button></span>`).join("") : "";
     const saved = (a.targets || []).filter((x) => x.kind === this._tool);
     const list = saved.length ? `<span class="note">${t.saved}</span>` + saved.map((x) =>
-      `<span class="chip"><button class="runsaved" data-run="${esc(x.id)}">${esc(x.name)}${x.kind === "zone" && x.repeats > 1 ? ` · ${x.repeats}×` : ""}</button>` +
+      `<span class="chip${sel === x ? " on" : ""}"><button class="runsaved" data-pick-saved="${esc(x.id)}" aria-pressed="${sel === x}">${esc(x.name)}${x.kind === "zone" && x.repeats > 1 ? ` · ${x.repeats}×` : ""}</button>` +
       `<button data-del="${esc(x.id)}" title="${t.delete}">✕</button></span>`).join("") : "";
     const html = drawn + "|" + list;
     if (this._tgtHtml !== html) {
@@ -934,24 +946,25 @@ class ViomiMapCard extends HTMLElement {
       const set = (sel, inner) => { const el = root.querySelector(sel); el.innerHTML = inner; el.classList.toggle("hidden", !inner); return el; };
       const box0 = set(".drawn", drawn);
       box0.querySelectorAll("[data-unzone]").forEach((b) => b.addEventListener("click", () => {
-        this._zones.splice(Number(b.dataset.unzone), 1); this._warn = ""; this._update();
+        this._zones.splice(Number(b.dataset.unzone), 1); this._saved.zone = null; this._warn = ""; this._update();
       }));
       box0.querySelectorAll("[data-pass]").forEach((b) => b.addEventListener("click", () => this._cyclePasses(Number(b.dataset.pass))));
       const box = set(".savedlist", list);
-      box.querySelectorAll("[data-run]").forEach((b) => b.addEventListener("click", () => this._runSaved(b.dataset.run)));
+      box.querySelectorAll("[data-pick-saved]").forEach((b) => b.addEventListener("click", () => this._pickSaved(b.dataset.pickSaved)));
       box.querySelectorAll("[data-del]").forEach((b) => b.addEventListener("click", () => this._deleteSaved(b.dataset.del)));
     }
     const allOk = zone ? this._zones.every((z) => this._zoneOk(z)) : !!this._point && this._pointOk(this._point);
     const ready = zone ? this._zones.length > 0 : !!this._point;
-    root.querySelector(".runtxt").textContent = zone ? t.clean_zones(Math.max(1, this._zones.length)) : t.go_here;
-    root.querySelector('[data-tgt="run"]').disabled = !ready || !allOk;
-    root.querySelector('[data-tgt="save"]').disabled = !ready || !allOk;
-    root.querySelector('[data-tgt="discard"]').disabled = !ready;
+    root.querySelector(".targetbar .acts").classList.toggle("named", !!sel);
+    root.querySelector(".runtxt").textContent = sel ? t.clean_named(sel.name) : zone ? t.clean_zones(Math.max(1, this._zones.length)) : t.go_here;
+    root.querySelector('[data-tgt="run"]').disabled = !sel && (!ready || !allOk);
+    root.querySelector('[data-tgt="save"]').disabled = !!sel || !ready || !allOk;
+    root.querySelector('[data-tgt="discard"]').disabled = !sel && !ready;
     const info = root.querySelector(".rectinfo");
-    info.textContent = zone && this._zones.length ? `${t.rects(this._rectCount(), MAX_RECTS)} · ${t.passes_hint}` : "";
+    info.textContent = zone && !sel && this._zones.length ? `${t.rects(this._rectCount(), MAX_RECTS)} · ${t.passes_hint}` : "";
     info.classList.toggle("hidden", !info.textContent);
     const warn = root.querySelector(".warnnote");
-    warn.textContent = this._warn || (ready && !allOk ? t.outside : "");
+    warn.textContent = this._warn || (ready && !allOk && !sel ? t.outside : "");
     warn.classList.toggle("warn", !!warn.textContent);
     warn.classList.toggle("hidden", !warn.textContent);
   }
@@ -959,6 +972,7 @@ class ViomiMapCard extends HTMLElement {
   _cyclePasses(i) {
     const z = this._zones[i];
     if (!z) return;
+    if (this._saved.zone) { this._saved.zone = null; this._update(); return; } // back to the drawn zones first
     const cur = z[4] || 1;
     let next = (cur % 3) + 1;
     if (this._rectCount() - cur + next > MAX_RECTS) next = 1; // over the limit: back to one pass
@@ -1001,7 +1015,9 @@ class ViomiMapCard extends HTMLElement {
   _targetAction(action) {
     const t = lang(this._hass);
     const zone = this._tool === "zone";
-    if (action === "discard") { if (zone) this._zones = []; else this._point = null; this._warn = ""; this._update(); return; }
+    if (action === "discard") { if (zone) this._zones = []; else this._point = null; this._saved[this._tool] = null; this._warn = ""; this._update(); return; }
+    const sel = this._selected(this._mapAttrs());
+    if (sel) { if (action === "run") this._runSaved(sel); return; }
     if (zone && !this._zones.length) return;
     if (!zone && !this._point) return;
     haptic("light");
@@ -1019,9 +1035,21 @@ class ViomiMapCard extends HTMLElement {
     this._update();
   }
 
-  _runSaved(id) {
-    const x = (this._mapAttrs().targets || []).find((v) => v.id === id);
-    if (!x) return;
+  // the selected saved target of the current mode (null: none, or deleted in the meantime)
+  _selected(a) {
+    const id = this._mode ? null : this._saved[this._tool];
+    return (id && (a.targets || []).find((x) => x.id === id && x.kind === this._tool)) || null;
+  }
+
+  // a tap on a saved target only selects it (again: deselects); the start button cleans it
+  _pickSaved(id) {
+    haptic("light");
+    this._saved[this._tool] = this._saved[this._tool] === id ? null : id;
+    this._warn = "";
+    this._update();
+  }
+
+  _runSaved(x) {
     haptic("light");
     if (x.kind === "zone") this._call("clean_zone", { zones: x.zones_m, coordinates: "robot" });
     else this._call("clean_spot_at", { x: x.point_m[0], y: x.point_m[1], coordinates: "robot" });

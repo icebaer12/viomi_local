@@ -55,7 +55,7 @@ window.hass={language:"__LANG__",
  entities:{"vacuum.v":{platform:"viomi_local",device_id:"d"},"image.v_map":{platform:"viomi_local",device_id:"d"},
    "sensor.v_battery":{platform:"viomi_local",device_id:"d"},"sensor.v_room":{platform:"viomi_local",device_id:"d",translation_key:"current_room"},
    "switch.v_repeat":{platform:"viomi_local",device_id:"d",translation_key:"repeat_cleaning"}},
- formatEntityState:(s)=>STATUS[s.state]||s.state, callService:()=>Promise.resolve()};
+ formatEntityState:(s)=>STATUS[s.state]||s.state, callService:(d,s,data)=>{window.calls.push([s,data]);return Promise.resolve();}};window.calls=[];
 function setVac(state){window.hass.states["vacuum.v"]={state,attributes:{friendly_name:"Viomi V8"}};
  window.hass.states["sensor.v_room"]=state==="docked"?{state:"unknown",attributes:{}}:{state:"Living room",attributes:{room_id:11}};push();}
 function push(){window.hass={...window.hass,states:{...window.hass.states}};card.hass=window.hass;remote.hass=window.hass;}
@@ -104,6 +104,8 @@ def demo_map() -> tuple[dict, bytes]:
         "zones_available": True,
         "targets": [{"id": "a", "name": "Kitchen counter", "kind": "zone", "repeats": 2,
                      "zones": [[[420, 40], [420, 120], [560, 120], [560, 40]]], "zones_m": [[1, 1, 2, 2]]},
+                    {"id": "c", "name": "Carpet in front of the sofa and the reading chair by the window", "kind": "zone", "repeats": 1,
+                     "zones": [[[40, 400], [40, 560], [200, 560], [200, 400]]], "zones_m": [[1, 3, 3, 5]]},
                     {"id": "b", "name": "Dining table", "kind": "point", "point": [200, 200], "point_m": [1, 1]}],
     }
     raw = b"".join(b"\x00" + bytes((230, 234, 238)) * w for _ in range(h))
@@ -176,6 +178,26 @@ def check_page(browser, base: str, lang: str, width: int) -> list[str]:
     def img_box() -> list[float]:
         return page.evaluate(f"(() => {{ const r = {root}.querySelector('.mapwrap img').getBoundingClientRect(); return [r.left, r.top]; }})()")
 
+    def saved_target(target: str, service: str, view: str) -> None:
+        """A tap on a saved target only selects it; the start button (with its name) starts; a second tap deselects."""
+        chip = f'[data-pick-saved="{target}"]'
+        name = next(t["name"] for t in demo_map()[0]["targets"] if t["id"] == target)
+        run_text = f"{root}.querySelector('.runtxt').textContent"
+        before, calls = page.evaluate(run_text), page.evaluate("window.calls.length")
+        click(chip)
+        check(f"{view}, saved target selected")
+        if page.evaluate("window.calls.length") != calls:
+            found.add(f"[{lang}, {width} px, {view}] a tap on a saved target starts the robot")
+        if name not in page.evaluate(run_text) or not page.evaluate(f"!!{root}.querySelector('.saved.on')"):
+            found.add(f"[{lang}, {width} px, {view}] the selected target is not shown")
+        click("[data-tgt=run]")
+        sent = page.evaluate("window.calls")[calls:]
+        if [c[0] for c in sent] != [service] or sent[0][1].get("coordinates") != "robot":
+            found.add(f"[{lang}, {width} px, {view}] the start button does not clean the saved target: {sent}")
+        click(chip)
+        if page.evaluate(run_text) != before or page.evaluate(f"!!{root}.querySelector('.saved.on')"):
+            found.add(f"[{lang}, {width} px, {view}] the saved target is still selected")
+
     # without max_height the map fills the card width (up to the 1 px card border)
     gap = page.evaluate(f"(() => {{ const c = {root}.querySelector('ha-card'); const i = {root}.querySelector('.mapwrap img'); "
                         "return c.getBoundingClientRect().width - i.getBoundingClientRect().width; })()")
@@ -198,10 +220,13 @@ def check_page(browser, base: str, lang: str, width: int) -> list[str]:
     page.evaluate(f"{root}.querySelector('[data-pass=\"0\"]').click()")
     page.wait_for_timeout(80)
     check("zone")
+    saved_target("a", "clean_zone", "zone")
+    saved_target("c", "clean_zone", "zone, long name")
     click("[data-pick=point]")
     page.mouse.click(x + 60, y + 100)
     page.wait_for_timeout(80)
     check("point")
+    saved_target("b", "clean_spot_at", "point")
     click("[data-pick=rooms]")
     click(".menu")
     check("menu")

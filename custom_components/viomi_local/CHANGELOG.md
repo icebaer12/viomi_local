@@ -10,6 +10,8 @@
 - Fixed: when the robot reported an unknown status for a moment, e.g. shortly after the start, the vacuum became
   "unknown" and neither status nor position were updated for 30 s. The last values now stay for up to 1 minute
   and the next poll follows after 5 s.
+- Changed: a tap on a saved zone or spot in the Viomi Map card only selects it; the start button, which then shows
+  its name, starts the robot. Before, the tap started the robot at once. The button entities work as before.
 - The messages about the token explain that the robot may just not be responding.
 - The model `viomi.vacuum.v7` (STY02YM) is confirmed by a user and set up without the "not tested yet" note.
 - Fixed: card descriptions in the card picker and the "no vacuum configured" message were always in German.

@@ -335,10 +335,14 @@ calibrated map):
 **Kept on the map vs. saved.** Drawn zones, the spot and the selected rooms stay in the card while you
 switch modes and during and after a cleaning, so you can start the same run again. They are only kept
 in this browser and are gone after reloading the page. *Save* asks for a name and stores the zones or
-the spot in Home Assistant: they appear dashed on the map and as chips (tap = clean, ✕ = delete), on
+the spot in Home Assistant: they appear dashed on the map and as chips (✕ = delete), on
 every device, and as a button entity ("Clean zone: …", "Clean spot: …") for automations, voice
 assistants and other dashboards. After saving, the drawn zones are cleared from the card. *Remove all*
 clears the drawn zones or the spot of the current mode; saved targets stay.
+
+**Clean a saved zone or spot.** Tap its chip: it is only selected and highlighted on the map. The start button
+then shows its name, e.g. *Clean 'Kitchen counter'*, and starts the robot. Tap the chip again to deselect it.
+The button entities start right away.
 
 **What to expect from zones and spots:**
 
