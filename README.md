@@ -341,8 +341,8 @@ assistants and other dashboards. After saving, the drawn zones are cleared from 
 clears the drawn zones or the spot of the current mode; saved targets stay.
 
 **Clean a saved zone or spot.** Tap its chip: it is only selected and highlighted on the map. The start button
-then shows its name, e.g. *Clean 'Kitchen counter'*, and starts the robot. Tap the chip again to deselect it.
-The button entities start right away.
+then shows its name, e.g. *Clean 'Kitchen counter'*, and starts the robot; the selection is cleared
+after the start. Tap the chip again to deselect it without starting. The button entities start right away.
 
 **What to expect from zones and spots:**
 

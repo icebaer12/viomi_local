@@ -1,6 +1,6 @@
 # Changelog – Viomi Vacuum (Local)
 
-## 0.6.1 (unreleased)
+## 0.6.1 (2026-12-30) – Fixes for the connection and the map card
 
 - Fixed: when the robot was reachable but answered no request for 10 minutes, the integration asked for a new
   token and stopped polling, even if the token was right. It now keeps polling and withdraws the request as soon
@@ -11,7 +11,8 @@
   "unknown" and neither status nor position were updated for 30 s. The last values now stay for up to 1 minute
   and the next poll follows after 5 s.
 - Changed: a tap on a saved zone or spot in the Viomi Map card only selects it; the start button, which then shows
-  its name, starts the robot. Before, the tap started the robot at once. The button entities work as before.
+  its name, starts the robot and clears the selection. Before, the tap started the robot at once. The button
+  entities work as before.
 - The messages about the token explain that the robot may just not be responding.
 - The model `viomi.vacuum.v7` (STY02YM) is confirmed by a user and set up without the "not tested yet" note.
 - Fixed: card descriptions in the card picker and the "no vacuum configured" message were always in German.

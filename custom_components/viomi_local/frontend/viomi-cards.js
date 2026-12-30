@@ -18,7 +18,7 @@
  *   Touch and drag: up = forward, down = backward, left/right = turn; release = stop.
  *   The gamepad icon lights up in remote control mode; tapping it ends the mode.
  */
-const CARD_VERSION = "0.6.1b2";
+const CARD_VERSION = "0.6.1";
 const MAX_RECTS = 10; // rectangles per zone cleaning, passes included (as in the integration)
 const HAPTICS = ["off", "light", "medium", "heavy"];
 const DEADZONE = 0.25; // share of the radius without a drive command
@@ -449,6 +449,7 @@ class ViomiMapCard extends HTMLElement {
     this._drag = null;
     this._point = null;
     this._saved = { zone: null, point: null }; // selected saved target (id), cleaned with the start button
+    this._savedRunAt = 0; // ms, last start of a saved target (0 again after any other input)
     this._warn = ""; // short note after a rejected drawing
   }
 
@@ -802,7 +803,7 @@ class ViomiMapCard extends HTMLElement {
     }
     if (this._mode === "yaml") return;
     if (!this._mode && this._tool === "zone") return; // rectangles are drawn with the pointer events
-    if (!this._mode && this._tool === "point") { haptic("light"); this._point = [x, y]; this._saved.point = null; this._update(); return; }
+    if (!this._mode && this._tool === "point") { haptic("light"); this._point = [x, y]; this._saved.point = null; this._savedRunAt = 0; this._update(); return; }
     const reg = this._regionAt(x, y);
     if (!reg) return;
     haptic("light");
@@ -817,7 +818,7 @@ class ViomiMapCard extends HTMLElement {
   // -- Zones and points ----------------------------------------------------------------------------
   _pickTool(tool) {
     haptic("light");
-    this._tool = tool; // drawn zones, the spot and the room selection stay until removed
+    this._tool = tool; this._savedRunAt = 0; // drawn zones, the spot and the room selection stay until removed
     this._drag = null;
     this._warn = "";
     this._update();
@@ -865,6 +866,7 @@ class ViomiMapCard extends HTMLElement {
         haptic("light");
         this._zones.push([Math.min(x1, x2), Math.min(y1, y2), Math.max(x1, x2), Math.max(y1, y2), 1]);
         this._saved.zone = null;
+        this._savedRunAt = 0;
       }
     }
     this._update();
@@ -1018,6 +1020,8 @@ class ViomiMapCard extends HTMLElement {
     if (action === "discard") { if (zone) this._zones = []; else this._point = null; this._saved[this._tool] = null; this._warn = ""; this._update(); return; }
     const sel = this._selected(this._mapAttrs());
     if (sel) { if (action === "run") this._runSaved(sel); return; }
+    // a double tap on the start button of a saved target must not start the drawn zones or spot as well
+    if (action === "run" && Date.now() - this._savedRunAt < 1500) return;
     if (zone && !this._zones.length) return;
     if (!zone && !this._point) return;
     haptic("light");
@@ -1045,14 +1049,18 @@ class ViomiMapCard extends HTMLElement {
   _pickSaved(id) {
     haptic("light");
     this._saved[this._tool] = this._saved[this._tool] === id ? null : id;
+    this._savedRunAt = 0;
     this._warn = "";
     this._update();
   }
 
   _runSaved(x) {
     haptic("light");
+    this._saved[this._tool] = null; // started: the selection is done
+    this._savedRunAt = Date.now();
     if (x.kind === "zone") this._call("clean_zone", { zones: x.zones_m, coordinates: "robot" });
     else this._call("clean_spot_at", { x: x.point_m[0], y: x.point_m[1], coordinates: "robot" });
+    this._update();
   }
 
   _deleteSaved(id) {

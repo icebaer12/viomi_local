@@ -179,7 +179,7 @@ def check_page(browser, base: str, lang: str, width: int) -> list[str]:
         return page.evaluate(f"(() => {{ const r = {root}.querySelector('.mapwrap img').getBoundingClientRect(); return [r.left, r.top]; }})()")
 
     def saved_target(target: str, service: str, view: str) -> None:
-        """A tap on a saved target only selects it; the start button (with its name) starts; a second tap deselects."""
+        """A tap on a saved target only selects it; the start button (with its name) starts and deselects, a second tap, too."""
         chip = f'[data-pick-saved="{target}"]'
         name = next(t["name"] for t in demo_map()[0]["targets"] if t["id"] == target)
         run_text = f"{root}.querySelector('.runtxt').textContent"
@@ -194,9 +194,15 @@ def check_page(browser, base: str, lang: str, width: int) -> list[str]:
         sent = page.evaluate("window.calls")[calls:]
         if [c[0] for c in sent] != [service] or sent[0][1].get("coordinates") != "robot":
             found.add(f"[{lang}, {width} px, {view}] the start button does not clean the saved target: {sent}")
-        click(chip)
-        if page.evaluate(run_text) != before or page.evaluate(f"!!{root}.querySelector('.saved.on')"):
-            found.add(f"[{lang}, {width} px, {view}] the saved target is still selected")
+        click("[data-tgt=run]")  # double tap: something is drawn, too, and must not be started
+        if page.evaluate("window.calls.length") != calls + 1:
+            found.add(f"[{lang}, {width} px, {view}] a double tap starts the drawn target as well")
+        for way in ("start", "second tap"):
+            if way == "second tap":
+                click(chip)
+                click(chip)
+            if page.evaluate(run_text) != before or page.evaluate(f"!!{root}.querySelector('.saved.on')"):
+                found.add(f"[{lang}, {width} px, {view}] the saved target is still selected after the {way}")
 
     # without max_height the map fills the card width (up to the 1 px card border)
     gap = page.evaluate(f"(() => {{ const c = {root}.querySelector('ha-card'); const i = {root}.querySelector('.mapwrap img'); "
